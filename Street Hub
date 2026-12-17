@@ -1,0 +1,1317 @@
+-- ==========================================
+-- SETUP INICIAL E LIMPEZA DE DUPLICATAS
+-- ==========================================
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+local UserInputService = game:GetService("UserInputService")
+local HttpService = game:GetService("HttpService")
+local TweenService = game:GetService("TweenService")
+local MarketplaceService = game:GetService("MarketplaceService")
+local VirtualInputManager = game:GetService("VirtualInputManager")
+
+local LocalPlayer = Players.LocalPlayer
+local Camera = Workspace.CurrentCamera
+
+if getgenv().StreetHub_Loop then pcall(function() getgenv().StreetHub_Loop:Disconnect() end) end
+if getgenv().StreetHub_InputBegan then pcall(function() getgenv().StreetHub_InputBegan:Disconnect() end) end
+if getgenv().StreetHub_InputEnded then pcall(function() getgenv().StreetHub_InputEnded:Disconnect() end) end
+if getgenv().StreetHub_DescendantConn then pcall(function() getgenv().StreetHub_DescendantConn:Disconnect() end) end
+
+local TargetGuiParent = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+if not TargetGuiParent then
+	pcall(function() TargetGuiParent = game:GetService("CoreGui") end)
+end
+
+if TargetGuiParent:FindFirstChild("StreetHub_ScreenGui") then
+	TargetGuiParent.StreetHub_ScreenGui:Destroy()
+end
+
+-- ==========================================
+-- WALLPAPER AUTOMÁTICO (STREET.PNG)
+-- ==========================================
+local customBgFile = "StreetHub_CustomBg.png"
+local fallbackBgFile = "Street.png"
+-- Cole a string Base64 do seu Street.png entre as aspas abaixo para salvar automaticamente:
+local streetImageBase64 = ""
+
+local function decodeBase64Safe(str)
+	if not str or str == "" then return nil end
+	local ok, decoded = pcall(function()
+		if crypt and crypt.base64decode then return crypt.base64decode(str) end
+		if crypt and crypt.base64 and crypt.base64.decode then return crypt.base64.decode(str) end
+		if base64 and base64.decode then return base64.decode(str) end
+		if syn and syn.crypt and syn.crypt.base64 and syn.crypt.base64.decode then return syn.crypt.base64.decode(str) end
+		return nil
+	end)
+	return ok and decoded or nil
+end
+
+pcall(function()
+	if writefile and streetImageBase64 ~= "" then
+		local rawData = decodeBase64Safe(streetImageBase64)
+		if rawData then
+			writefile(customBgFile, rawData)
+		end
+	end
+end)
+
+-- ==========================================
+-- PALETA DE CORES DO ESP
+-- ==========================================
+local espColorPresets = {
+	{ namePT = "Vermelho", nameEN = "Red", color = Color3.fromRGB(255, 60, 60) },
+	{ namePT = "Roxo Neon", nameEN = "Neon Purple", color = Color3.fromRGB(210, 80, 255) },
+	{ namePT = "Ciano", nameEN = "Cyan", color = Color3.fromRGB(70, 220, 255) },
+	{ namePT = "Verde", nameEN = "Green", color = Color3.fromRGB(80, 255, 130) },
+	{ namePT = "Amarelo", nameEN = "Yellow", color = Color3.fromRGB(255, 220, 60) },
+	{ namePT = "Laranja", nameEN = "Orange", color = Color3.fromRGB(255, 135, 45) }
+}
+local currentEspColorIndex = 1
+local allyEspColor = Color3.fromRGB(60, 150, 255)
+
+-- ==========================================
+-- SISTEMA DE IDIOMAS
+-- ==========================================
+local currentLanguage = "PT"
+
+local translations = {
+	PT = {
+		home = "Início",
+		pvp = "PvP",
+		farm = "Farm NPC",
+		settings = "Ajustes",
+		help = "Guia & Créditos",
+		gameName = "Jogo Atual",
+		user = "Usuário",
+		accountAge = "Idade da Conta",
+		hubStatus = "Status",
+		activeStatus = "Ativo & Protegido",
+		aimbotPlayer = "Aimbot Player",
+		aimKey = "Tecla Aimbot",
+		espPlayer = "ESP Jogadores",
+		espKey = "Tecla ESP",
+		wallCheck = "WallCheck",
+		visibleOnly = "APENAS VISÍVEL",
+		throughWall = "ATRAVESSA PAREDE",
+		teamCheck = "Checar Aliados",
+		espColorLabel = "Cor ESP",
+		fovRadius = "Raio FOV (Pixels):",
+		aimDist = "Distância Aimbot (m):",
+		espDist = "Distância ESP (m):",
+		espNpc = "ESP NPCs",
+		aimNpc = "Aimbot NPC",
+		aimNpcKey = "Tecla Aimbot NPC",
+		autoFarm = "Auto Farm",
+		npcFov = "Raio FOV NPC:",
+		npcDist = "Distância NPC (m):",
+		profileTitle = "Perfis de Configuração:",
+		saveProfile = "Salvar Perfil",
+		loadProfile = "Carregar Perfil",
+		langTitle = "Idioma:",
+		wallpaperStatus = "Wallpaper Oficial 'STREET' Ativo",
+		guideTitle = "Como Usar o Street Hub:",
+		guideText = "• Pressione [RightShift] para abrir/fechar o menu.\n• 'Checar Aliados' ignora seu time no Aimbot e marca em azul no ESP.\n• Use 'Cor ESP' para escolher a cor dos inimigos.\n• Coloque Street.png em workspace ou preencha streetImageBase64.",
+		creditsTitle = "Créditos Oficiais",
+		contactDiscord = "Contato Discord: contaativa"
+	},
+	EN = {
+		home = "Home",
+		pvp = "PvP",
+		farm = "NPC Farm",
+		settings = "Settings",
+		help = "Guide & Credits",
+		gameName = "Current Game",
+		user = "User",
+		accountAge = "Account Age",
+		hubStatus = "Status",
+		activeStatus = "Active & Protected",
+		aimbotPlayer = "Player Aimbot",
+		aimKey = "Aimbot Key",
+		espPlayer = "Player ESP",
+		espKey = "ESP Key",
+		wallCheck = "WallCheck",
+		visibleOnly = "VISIBLE ONLY",
+		throughWall = "WALLBANG",
+		teamCheck = "Team Check",
+		espColorLabel = "ESP Color",
+		fovRadius = "FOV Radius (Pixels):",
+		aimDist = "Aimbot Dist (m):",
+		espDist = "ESP Dist (m):",
+		espNpc = "NPC ESP",
+		aimNpc = "NPC Aimbot",
+		aimNpcKey = "NPC Aimbot Key",
+		autoFarm = "Auto Farm",
+		npcFov = "NPC FOV Radius:",
+		npcDist = "NPC Dist (m):",
+		profileTitle = "Config Profiles:",
+		saveProfile = "Save Profile",
+		loadProfile = "Load Profile",
+		langTitle = "Language:",
+		wallpaperStatus = "Official 'STREET' Wallpaper Active",
+		guideTitle = "How to Use Street Hub:",
+		guideText = "• Press [RightShift] to toggle the menu.\n• 'Team Check' ignores allies on Aimbot and marks them blue on ESP.\n• Use 'ESP Color' to change enemy ESP color.\n• Put Street.png in workspace or fill streetImageBase64.",
+		creditsTitle = "Official Credits",
+		contactDiscord = "Discord Contact: contaativa"
+	}
+}
+
+local function L(key)
+	return translations[currentLanguage][key] or translations["PT"][key] or key
+end
+
+local function getEnemyEspColor()
+	local preset = espColorPresets[currentEspColorIndex] or espColorPresets[1]
+	return preset.color
+end
+
+local function getEnemyEspColorName()
+	local preset = espColorPresets[currentEspColorIndex] or espColorPresets[1]
+	return (currentLanguage == "EN") and preset.nameEN or preset.namePT
+end
+
+-- ==========================================
+-- VARIÁVEIS E ESTADOS
+-- ==========================================
+local activeProfile = "config_1"
+local configFileName = "StreetHub_" .. activeProfile .. ".json"
+
+local generalTransparency = 0
+
+local aimbotPlayersEnabled = false
+local isAiming = false
+local espPlayersEnabled = false
+local wallCheckEnabled = true
+local teamCheckEnabled = true
+local aimKey = Enum.KeyCode.V
+local espKey = Enum.KeyCode.X
+
+local espNpcEnabled = false
+local aimbotNpcEnabled = false
+local npcAimKey = Enum.KeyCode.C
+local autoFarmEnabled = false
+
+local autoFarmTarget = nil
+local lastShotTick = 0
+local isCurrentlyAimingDownSights = false
+local menuKey = Enum.KeyCode.RightShift
+local waitingForKey = nil
+
+local highlights = {}
+local espDrawings = {}
+local cachedNPCs = {}
+
+-- Referências de UI
+local MainFrame, BackgroundImg, ScreenGui
+local TabHomeBtn, TabPvPBtn, TabFarmBtn, TabSettingsBtn, TabHelpBtn
+local ContainerHome, ContainerPvP, ContainerFarm, ContainerSettings, ContainerHelp
+local GameNameLbl, UserLbl, AgeLbl, StatusLbl
+local AimStatusBtn, EspPlayerBtn, WallCheckBtn, TeamCheckBtn, EspColorBtn, EspNpcBtn, AimNpcStatusBtn, AutoFarmBtn
+local AimKeyBtn, EspKeyBtn, AimNpcKeyBtn
+local FovBox, AimDistBox, EspDistBox, NpcFovBox, NpcDistBox
+local FovLbl, AimDistLbl, EspDistLbl, NpcFovLbl, NpcDistLbl
+local ProfileTitleLbl, Profile1Btn, Profile2Btn, Profile3Btn, SaveProfileBtn, LoadProfileBtn
+local LangTitleLbl, LangPtBtn, LangEnBtn
+local WallpaperInfoLbl
+local GuideTitleLbl, GuideTextLbl, CreditsTitleLbl, ContactLbl
+
+local gameName = "Desconhecido"
+pcall(function()
+	local info = MarketplaceService:GetProductInfo(game.PlaceId)
+	if info and info.Name then gameName = info.Name end
+end)
+
+local function setMouseBehavior(isOpen)
+	pcall(function()
+		if isOpen then
+			UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+			UserInputService.MouseIconEnabled = true
+		else
+			UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+			UserInputService.MouseIconEnabled = false
+		end
+	end)
+end
+
+-- ==========================================
+-- DETECÇÃO DE EQUIPE (TEAM CHECK)
+-- ==========================================
+local function isTeammate(player)
+	if not player or player == LocalPlayer then return false end
+
+	if LocalPlayer.Team ~= nil and player.Team ~= nil then
+		if LocalPlayer.Team == player.Team then
+			return true
+		end
+	end
+
+	if LocalPlayer.TeamColor and player.TeamColor then
+		if LocalPlayer.TeamColor ~= BrickColor.White() and LocalPlayer.TeamColor == player.TeamColor then
+			return true
+		end
+	end
+
+	return false
+end
+
+-- ==========================================
+-- APLICAR TEMA FIXO (WALLPAPER + OPACIDADE)
+-- ==========================================
+local function applyVisualTheme()
+	if not MainFrame or not BackgroundImg then return end
+
+	MainFrame.BackgroundTransparency = generalTransparency
+	BackgroundImg.ImageTransparency = generalTransparency
+	MainFrame.BackgroundColor3 = Color3.fromRGB(10, 10, 14)
+	BackgroundImg.Visible = true
+
+	pcall(function()
+		if isfile and getcustomasset then
+			if isfile(customBgFile) then
+				BackgroundImg.Image = getcustomasset(customBgFile)
+			elseif isfile(fallbackBgFile) then
+				BackgroundImg.Image = getcustomasset(fallbackBgFile)
+			end
+		end
+	end)
+end
+
+-- ==========================================
+-- SALVAR E CARREGAR CONFIGURAÇÕES
+-- ==========================================
+local function saveConfig()
+	pcall(function()
+		if writefile then
+			configFileName = "StreetHub_" .. activeProfile .. ".json"
+			local data = {
+				language = currentLanguage,
+				aimbotPlayersEnabled = aimbotPlayersEnabled,
+				espPlayersEnabled = espPlayersEnabled,
+				wallCheckEnabled = wallCheckEnabled,
+				teamCheckEnabled = teamCheckEnabled,
+				espColorIndex = currentEspColorIndex,
+				espNpcEnabled = espNpcEnabled,
+				aimbotNpcEnabled = aimbotNpcEnabled,
+				autoFarmEnabled = autoFarmEnabled,
+				aimKey = aimKey.Name,
+				espKey = espKey.Name,
+				npcAimKey = npcAimKey.Name,
+				fov = FovBox and FovBox.Text or "180",
+				aimDist = AimDistBox and AimDistBox.Text or "400",
+				espDist = EspDistBox and EspDistBox.Text or "600",
+				npcFov = NpcFovBox and NpcFovBox.Text or "200",
+				npcDist = NpcDistBox and NpcDistBox.Text or "500"
+			}
+			writefile(configFileName, HttpService:JSONEncode(data))
+		end
+	end)
+end
+
+local function loadConfig(profileName)
+	pcall(function()
+		if profileName then activeProfile = profileName end
+		configFileName = "StreetHub_" .. activeProfile .. ".json"
+		if readfile and isfile and isfile(configFileName) then
+			local success, data = pcall(function()
+				return HttpService:JSONDecode(readfile(configFileName))
+			end)
+			if success and data then
+				if data.language then currentLanguage = data.language end
+				if data.aimbotPlayersEnabled ~= nil then aimbotPlayersEnabled = data.aimbotPlayersEnabled end
+				if data.espPlayersEnabled ~= nil then espPlayersEnabled = data.espPlayersEnabled end
+				if data.wallCheckEnabled ~= nil then wallCheckEnabled = data.wallCheckEnabled end
+				if data.teamCheckEnabled ~= nil then teamCheckEnabled = data.teamCheckEnabled end
+				if data.espColorIndex and espColorPresets[data.espColorIndex] then
+					currentEspColorIndex = data.espColorIndex
+				end
+				if data.espNpcEnabled ~= nil then espNpcEnabled = data.espNpcEnabled end
+				if data.aimbotNpcEnabled ~= nil then aimbotNpcEnabled = data.aimbotNpcEnabled end
+				if data.autoFarmEnabled ~= nil then autoFarmEnabled = data.autoFarmEnabled end
+				if data.aimKey and Enum.KeyCode[data.aimKey] then aimKey = Enum.KeyCode[data.aimKey] end
+				if data.espKey and Enum.KeyCode[data.espKey] then espKey = Enum.KeyCode[data.espKey] end
+				if data.npcAimKey and Enum.KeyCode[data.npcAimKey] then npcAimKey = Enum.KeyCode[data.npcAimKey] end
+				if data.fov and FovBox then FovBox.Text = tostring(data.fov) end
+				if data.aimDist and AimDistBox then AimDistBox.Text = tostring(data.aimDist) end
+				if data.espDist and EspDistBox then EspDistBox.Text = tostring(data.espDist) end
+				if data.npcFov and NpcFovBox then NpcFovBox.Text = tostring(data.npcFov) end
+				if data.npcDist and NpcDistBox then NpcDistBox.Text = tostring(data.npcDist) end
+			end
+		end
+	end)
+	applyVisualTheme()
+end
+
+-- ==========================================
+-- SIMULAÇÃO DE MOUSE PARA O AUTO FARM
+-- ==========================================
+local function simulateRightClick(state)
+	pcall(function()
+		if isCurrentlyAimingDownSights ~= state then
+			isCurrentlyAimingDownSights = state
+			local center = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
+			VirtualInputManager:SendMouseButtonEvent(center.X, center.Y, 1, state, game, 0)
+		end
+	end)
+end
+
+local function simulateLeftClick()
+	pcall(function()
+		local center = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
+		VirtualInputManager:SendMouseButtonEvent(center.X, center.Y, 0, true, game, 0)
+		task.wait(0.03)
+		VirtualInputManager:SendMouseButtonEvent(center.X, center.Y, 0, false, game, 0)
+	end)
+end
+
+-- ==========================================
+-- CRIAÇÃO DA INTERFACE GRÁFICA
+-- ==========================================
+ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "StreetHub_ScreenGui"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent = TargetGuiParent
+
+MainFrame = Instance.new("Frame")
+MainFrame.Name = "MainFrame"
+MainFrame.Size = UDim2.new(0, 540, 0, 380)
+MainFrame.Position = UDim2.new(0.5, -270, 0.4, -190)
+MainFrame.BackgroundColor3 = Color3.fromRGB(10, 10, 14)
+MainFrame.BackgroundTransparency = generalTransparency
+MainFrame.BorderSizePixel = 0
+MainFrame.Active = true
+MainFrame.Draggable = true
+MainFrame.ClipsDescendants = true
+MainFrame.Parent = ScreenGui
+Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 10)
+
+BackgroundImg = Instance.new("ImageLabel")
+BackgroundImg.Name = "BackgroundImg"
+BackgroundImg.Size = UDim2.new(1, 0, 1, 0)
+BackgroundImg.Position = UDim2.new(0, 0, 0, 0)
+BackgroundImg.BackgroundTransparency = 1
+BackgroundImg.ImageTransparency = generalTransparency
+BackgroundImg.ScaleType = Enum.ScaleType.Crop
+BackgroundImg.ZIndex = 0
+BackgroundImg.Parent = MainFrame
+Instance.new("UICorner", BackgroundImg).CornerRadius = UDim.new(0, 10)
+
+local TitleLabel = Instance.new("TextLabel")
+TitleLabel.Size = UDim2.new(1, -60, 0, 32)
+TitleLabel.Position = UDim2.new(0, 14, 0, 4)
+TitleLabel.BackgroundTransparency = 1
+TitleLabel.Text = "STREET HUB"
+TitleLabel.TextColor3 = Color3.fromRGB(220, 90, 255)
+TitleLabel.TextSize = 16
+TitleLabel.Font = Enum.Font.GothamBold
+TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
+TitleLabel.ZIndex = 2
+TitleLabel.Parent = MainFrame
+
+local CloseBtn = Instance.new("TextButton")
+CloseBtn.Size = UDim2.new(0, 28, 0, 28)
+CloseBtn.Position = UDim2.new(1, -36, 0, 4)
+CloseBtn.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
+CloseBtn.Text = "X"
+CloseBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+CloseBtn.Font = Enum.Font.SourceSansBold
+CloseBtn.TextSize = 14
+CloseBtn.ZIndex = 2
+CloseBtn.Parent = MainFrame
+Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 6)
+
+CloseBtn.MouseEnter:Connect(function()
+	TweenService:Create(CloseBtn, TweenInfo.new(0.15), {BackgroundColor3 = Color3.fromRGB(255, 80, 80)}):Play()
+end)
+CloseBtn.MouseLeave:Connect(function()
+	TweenService:Create(CloseBtn, TweenInfo.new(0.15), {BackgroundColor3 = Color3.fromRGB(200, 50, 50)}):Play()
+end)
+
+-- Abas Superiores
+local function createTabBtn(xPos, textKey)
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(0, 96, 0, 28)
+	btn.Position = UDim2.new(0, xPos, 0, 42)
+	btn.BackgroundColor3 = Color3.fromRGB(24, 24, 30)
+	btn.BackgroundTransparency = 0.2
+	btn.Text = L(textKey)
+	btn.TextColor3 = Color3.fromRGB(180, 180, 180)
+	btn.Font = Enum.Font.SourceSansBold
+	btn.TextSize = 12
+	btn.ZIndex = 2
+	btn.Parent = MainFrame
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+
+	btn.MouseEnter:Connect(function()
+		TweenService:Create(btn, TweenInfo.new(0.15), {BackgroundColor3 = Color3.fromRGB(45, 45, 58)}):Play()
+	end)
+	btn.MouseLeave:Connect(function()
+		if btn.TextColor3 ~= Color3.fromRGB(100, 255, 150) then
+			TweenService:Create(btn, TweenInfo.new(0.15), {BackgroundColor3 = Color3.fromRGB(24, 24, 30)}):Play()
+		end
+	end)
+	return btn
+end
+
+TabHomeBtn = createTabBtn(12, "home")
+TabPvPBtn = createTabBtn(114, "pvp")
+TabFarmBtn = createTabBtn(216, "farm")
+TabSettingsBtn = createTabBtn(318, "settings")
+TabHelpBtn = createTabBtn(420, "help")
+
+TabHomeBtn.BackgroundColor3 = Color3.fromRGB(45, 45, 58)
+TabHomeBtn.TextColor3 = Color3.fromRGB(100, 255, 150)
+
+-- Containers
+local function createContainer()
+	local c = Instance.new("ScrollingFrame")
+	c.Size = UDim2.new(1, -20, 1, -82)
+	c.Position = UDim2.new(0, 10, 0, 76)
+	c.BackgroundTransparency = 1
+	c.Visible = false
+	c.CanvasSize = UDim2.new(0, 0, 0, 380)
+	c.ScrollBarThickness = 4
+	c.ZIndex = 2
+	c.Parent = MainFrame
+	return c
+end
+
+ContainerHome = createContainer()
+ContainerHome.Visible = true
+ContainerPvP = createContainer()
+ContainerFarm = createContainer()
+ContainerSettings = createContainer()
+ContainerHelp = createContainer()
+
+local function createButton(parent, pos, size, text, color)
+	local btn = Instance.new("TextButton")
+	btn.Size = size
+	btn.Position = pos
+	btn.BackgroundColor3 = Color3.fromRGB(28, 28, 34)
+	btn.BackgroundTransparency = 0.2
+	btn.Text = text
+	btn.TextColor3 = color or Color3.fromRGB(255, 100, 100)
+	btn.Font = Enum.Font.SourceSansSemibold
+	btn.TextSize = 13
+	btn.ZIndex = 2
+	btn.Parent = parent
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+
+	btn.MouseEnter:Connect(function()
+		TweenService:Create(btn, TweenInfo.new(0.15), {BackgroundColor3 = Color3.fromRGB(48, 48, 60)}):Play()
+	end)
+	btn.MouseLeave:Connect(function()
+		TweenService:Create(btn, TweenInfo.new(0.15), {BackgroundColor3 = Color3.fromRGB(28, 28, 34)}):Play()
+	end)
+	return btn
+end
+
+local function createTextBox(parent, pos, size, labelText, defaultVal)
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(0.6, 0, 0, 26)
+	lbl.Position = pos
+	lbl.BackgroundTransparency = 1
+	lbl.Text = labelText
+	lbl.TextColor3 = Color3.fromRGB(220, 220, 220)
+	lbl.TextSize = 13
+	lbl.Font = Enum.Font.SourceSansSemibold
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.ZIndex = 2
+	lbl.Parent = parent
+
+	local box = Instance.new("TextBox")
+	box.Size = size
+	box.Position = UDim2.new(pos.X.Scale, pos.X.Offset + 160, pos.Y.Scale, pos.Y.Offset)
+	box.BackgroundColor3 = Color3.fromRGB(28, 28, 34)
+	box.BackgroundTransparency = 0.2
+	box.TextColor3 = Color3.fromRGB(255, 255, 255)
+	box.Text = defaultVal
+	box.Font = Enum.Font.SourceSansBold
+	box.TextSize = 13
+	box.ZIndex = 2
+	box.Parent = parent
+	Instance.new("UICorner", box).CornerRadius = UDim.new(0, 6)
+	return box, lbl
+end
+
+-- ==========================================
+-- ABA HOME
+-- ==========================================
+local AvatarImg = Instance.new("ImageLabel")
+AvatarImg.Size = UDim2.new(0, 74, 0, 74)
+AvatarImg.Position = UDim2.new(0.5, -37, 0, 8)
+AvatarImg.BackgroundColor3 = Color3.fromRGB(28, 28, 34)
+AvatarImg.Image = Players:GetUserThumbnailAsync(LocalPlayer.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150)
+AvatarImg.ZIndex = 2
+AvatarImg.Parent = ContainerHome
+Instance.new("UICorner", AvatarImg).CornerRadius = UDim.new(1, 0)
+
+local function createHomeInfoFull(yPos, labelKey, valueText)
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(1, 0, 0, 32)
+	lbl.Position = UDim2.new(0, 0, 0, yPos)
+	lbl.BackgroundColor3 = Color3.fromRGB(20, 20, 26)
+	lbl.BackgroundTransparency = 0.3
+	lbl.Text = "  " .. L(labelKey) .. ": " .. valueText
+	lbl.TextColor3 = Color3.fromRGB(230, 230, 230)
+	lbl.Font = Enum.Font.SourceSansSemibold
+	lbl.TextSize = 13
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.ZIndex = 2
+	lbl.Parent = ContainerHome
+	Instance.new("UICorner", lbl).CornerRadius = UDim.new(0, 6)
+	return lbl
+end
+
+GameNameLbl = createHomeInfoFull(92, "gameName", gameName)
+UserLbl = createHomeInfoFull(132, "user", LocalPlayer.Name .. " (" .. LocalPlayer.DisplayName .. ")")
+AgeLbl = createHomeInfoFull(172, "accountAge", LocalPlayer.AccountAge .. " dias")
+StatusLbl = createHomeInfoFull(212, "hubStatus", L("activeStatus"))
+
+-- ==========================================
+-- ABA PVP & FARM
+-- ==========================================
+AimStatusBtn = createButton(ContainerPvP, UDim2.new(0, 0, 0, 8), UDim2.new(0.48, 0, 0, 30), "Aimbot Player: OFF", Color3.fromRGB(255, 100, 100))
+AimKeyBtn = createButton(ContainerPvP, UDim2.new(0.52, 0, 0, 8), UDim2.new(0.48, 0, 0, 30), "Tecla Aimbot: [ V ]", Color3.fromRGB(180, 210, 255))
+
+EspPlayerBtn = createButton(ContainerPvP, UDim2.new(0, 0, 0, 44), UDim2.new(0.48, 0, 0, 30), "ESP Jogadores: OFF", Color3.fromRGB(255, 100, 100))
+EspKeyBtn = createButton(ContainerPvP, UDim2.new(0.52, 0, 0, 44), UDim2.new(0.48, 0, 0, 30), "Tecla ESP: [ X ]", Color3.fromRGB(180, 210, 255))
+
+WallCheckBtn = createButton(ContainerPvP, UDim2.new(0, 0, 0, 80), UDim2.new(0.48, 0, 0, 30), "WallCheck: APENAS VISÍVEL", Color3.fromRGB(100, 255, 150))
+TeamCheckBtn = createButton(ContainerPvP, UDim2.new(0.52, 0, 0, 80), UDim2.new(0.48, 0, 0, 30), "Checar Aliados: ON", Color3.fromRGB(100, 255, 150))
+
+EspColorBtn = createButton(ContainerPvP, UDim2.new(0, 0, 0, 116), UDim2.new(1, 0, 0, 30), "Cor ESP: Vermelho", getEnemyEspColor())
+
+FovBox, FovLbl = createTextBox(ContainerPvP, UDim2.new(0, 0, 0, 156), UDim2.new(0, 75, 0, 26), L("fovRadius"), "180")
+AimDistBox, AimDistLbl = createTextBox(ContainerPvP, UDim2.new(0, 0, 0, 190), UDim2.new(0, 75, 0, 26), L("aimDist"), "400")
+EspDistBox, EspDistLbl = createTextBox(ContainerPvP, UDim2.new(0, 0, 0, 224), UDim2.new(0, 75, 0, 26), L("espDist"), "600")
+
+EspNpcBtn = createButton(ContainerFarm, UDim2.new(0, 0, 0, 10), UDim2.new(0.48, 0, 0, 32), "ESP NPCs: OFF", Color3.fromRGB(255, 100, 100))
+AimNpcStatusBtn = createButton(ContainerFarm, UDim2.new(0.52, 0, 0, 10), UDim2.new(0.48, 0, 0, 32), "Aimbot NPC: OFF", Color3.fromRGB(255, 100, 100))
+AimNpcKeyBtn = createButton(ContainerFarm, UDim2.new(0, 0, 0, 52), UDim2.new(0.48, 0, 0, 32), "Tecla Aimbot NPC: [ C ]", Color3.fromRGB(180, 210, 255))
+AutoFarmBtn = createButton(ContainerFarm, UDim2.new(0.52, 0, 0, 52), UDim2.new(0.48, 0, 0, 32), "Auto Farm: OFF", Color3.fromRGB(255, 100, 100))
+
+NpcFovBox, NpcFovLbl = createTextBox(ContainerFarm, UDim2.new(0, 0, 0, 104), UDim2.new(0, 75, 0, 26), L("npcFov"), "200")
+NpcDistBox, NpcDistLbl = createTextBox(ContainerFarm, UDim2.new(0, 0, 0, 142), UDim2.new(0, 75, 0, 26), L("npcDist"), "500")
+
+-- ==========================================
+-- ABA SETTINGS
+-- ==========================================
+ProfileTitleLbl = Instance.new("TextLabel")
+ProfileTitleLbl.Size = UDim2.new(0.48, 0, 0, 22)
+ProfileTitleLbl.Position = UDim2.new(0, 0, 0, 6)
+ProfileTitleLbl.BackgroundTransparency = 1
+ProfileTitleLbl.Text = L("profileTitle")
+ProfileTitleLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+ProfileTitleLbl.Font = Enum.Font.SourceSansBold
+ProfileTitleLbl.TextSize = 13
+ProfileTitleLbl.TextXAlignment = Enum.TextXAlignment.Left
+ProfileTitleLbl.ZIndex = 2
+ProfileTitleLbl.Parent = ContainerSettings
+
+Profile1Btn = createButton(ContainerSettings, UDim2.new(0, 0, 0, 30), UDim2.new(0.15, 0, 0, 28), "1", Color3.fromRGB(100, 220, 255))
+Profile2Btn = createButton(ContainerSettings, UDim2.new(0.165, 0, 0, 30), UDim2.new(0.15, 0, 0, 28), "2", Color3.fromRGB(180, 180, 180))
+Profile3Btn = createButton(ContainerSettings, UDim2.new(0.33, 0, 0, 30), UDim2.new(0.15, 0, 0, 28), "3", Color3.fromRGB(180, 180, 180))
+
+SaveProfileBtn = createButton(ContainerSettings, UDim2.new(0, 0, 0, 64), UDim2.new(0.23, 0, 0, 28), L("saveProfile"), Color3.fromRGB(100, 255, 150))
+LoadProfileBtn = createButton(ContainerSettings, UDim2.new(0.25, 0, 0, 64), UDim2.new(0.23, 0, 0, 28), L("loadProfile"), Color3.fromRGB(255, 210, 100))
+
+LangTitleLbl = Instance.new("TextLabel")
+LangTitleLbl.Size = UDim2.new(0.48, 0, 0, 22)
+LangTitleLbl.Position = UDim2.new(0.52, 0, 0, 6)
+LangTitleLbl.BackgroundTransparency = 1
+LangTitleLbl.Text = L("langTitle")
+LangTitleLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+LangTitleLbl.Font = Enum.Font.SourceSansBold
+LangTitleLbl.TextSize = 13
+LangTitleLbl.TextXAlignment = Enum.TextXAlignment.Left
+LangTitleLbl.ZIndex = 2
+LangTitleLbl.Parent = ContainerSettings
+
+LangPtBtn = createButton(ContainerSettings, UDim2.new(0.52, 0, 0, 30), UDim2.new(0.23, 0, 0, 28), "Português", Color3.fromRGB(100, 255, 100))
+LangEnBtn = createButton(ContainerSettings, UDim2.new(0.77, 0, 0, 30), UDim2.new(0.23, 0, 0, 28), "English", Color3.fromRGB(180, 180, 180))
+
+WallpaperInfoLbl = Instance.new("TextLabel")
+WallpaperInfoLbl.Size = UDim2.new(1, 0, 0, 32)
+WallpaperInfoLbl.Position = UDim2.new(0, 0, 0, 110)
+WallpaperInfoLbl.BackgroundColor3 = Color3.fromRGB(20, 20, 26)
+WallpaperInfoLbl.BackgroundTransparency = 0.3
+WallpaperInfoLbl.Text = "  ✨ " .. L("wallpaperStatus")
+WallpaperInfoLbl.TextColor3 = Color3.fromRGB(220, 120, 255)
+WallpaperInfoLbl.Font = Enum.Font.SourceSansBold
+WallpaperInfoLbl.TextSize = 13
+WallpaperInfoLbl.TextXAlignment = Enum.TextXAlignment.Left
+WallpaperInfoLbl.ZIndex = 2
+WallpaperInfoLbl.Parent = ContainerSettings
+Instance.new("UICorner", WallpaperInfoLbl).CornerRadius = UDim.new(0, 6)
+
+-- ==========================================
+-- ABA HELP
+-- ==========================================
+GuideTitleLbl = Instance.new("TextLabel")
+GuideTitleLbl.Size = UDim2.new(1, 0, 0, 24)
+GuideTitleLbl.Position = UDim2.new(0, 0, 0, 10)
+GuideTitleLbl.BackgroundTransparency = 1
+GuideTitleLbl.Text = L("guideTitle")
+GuideTitleLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+GuideTitleLbl.Font = Enum.Font.SourceSansBold
+GuideTitleLbl.TextSize = 14
+GuideTitleLbl.TextXAlignment = Enum.TextXAlignment.Left
+GuideTitleLbl.ZIndex = 2
+GuideTitleLbl.Parent = ContainerHelp
+
+GuideTextLbl = Instance.new("TextLabel")
+GuideTextLbl.Size = UDim2.new(1, 0, 0, 115)
+GuideTextLbl.Position = UDim2.new(0, 0, 0, 38)
+GuideTextLbl.BackgroundColor3 = Color3.fromRGB(20, 20, 26)
+GuideTextLbl.BackgroundTransparency = 0.3
+GuideTextLbl.Text = L("guideText")
+GuideTextLbl.TextColor3 = Color3.fromRGB(220, 220, 220)
+GuideTextLbl.Font = Enum.Font.SourceSans
+GuideTextLbl.TextSize = 13
+GuideTextLbl.TextXAlignment = Enum.TextXAlignment.Left
+GuideTextLbl.TextYAlignment = Enum.TextYAlignment.Top
+GuideTextLbl.ZIndex = 2
+GuideTextLbl.Parent = ContainerHelp
+Instance.new("UICorner", GuideTextLbl).CornerRadius = UDim.new(0, 6)
+
+CreditsTitleLbl = Instance.new("TextLabel")
+CreditsTitleLbl.Size = UDim2.new(1, 0, 0, 24)
+CreditsTitleLbl.Position = UDim2.new(0, 0, 0, 165)
+CreditsTitleLbl.BackgroundTransparency = 1
+CreditsTitleLbl.Text = L("creditsTitle")
+CreditsTitleLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+CreditsTitleLbl.Font = Enum.Font.SourceSansBold
+CreditsTitleLbl.TextSize = 14
+CreditsTitleLbl.TextXAlignment = Enum.TextXAlignment.Left
+CreditsTitleLbl.ZIndex = 2
+CreditsTitleLbl.Parent = ContainerHelp
+
+ContactLbl = Instance.new("TextLabel")
+ContactLbl.Size = UDim2.new(1, 0, 0, 34)
+ContactLbl.Position = UDim2.new(0, 0, 0, 195)
+ContactLbl.BackgroundColor3 = Color3.fromRGB(28, 28, 34)
+ContactLbl.BackgroundTransparency = 0.3
+ContactLbl.Text = "  " .. L("contactDiscord")
+ContactLbl.TextColor3 = Color3.fromRGB(100, 220, 255)
+ContactLbl.Font = Enum.Font.SourceSansBold
+ContactLbl.TextSize = 14
+ContactLbl.TextXAlignment = Enum.TextXAlignment.Left
+ContactLbl.ZIndex = 2
+ContactLbl.Parent = ContainerHelp
+Instance.new("UICorner", ContactLbl).CornerRadius = UDim.new(0, 6)
+
+-- ==========================================
+-- ATUALIZAÇÃO DE UI & IDIOMAS
+-- ==========================================
+local function updateUI()
+	TabHomeBtn.Text = L("home")
+	TabPvPBtn.Text = L("pvp")
+	TabFarmBtn.Text = L("farm")
+	TabSettingsBtn.Text = L("settings")
+	TabHelpBtn.Text = L("help")
+
+	GameNameLbl.Text = "  " .. L("gameName") .. ": " .. gameName
+	UserLbl.Text = "  " .. L("user") .. ": " .. LocalPlayer.Name .. " (" .. LocalPlayer.DisplayName .. ")"
+	AgeLbl.Text = "  " .. L("accountAge") .. ": " .. LocalPlayer.AccountAge .. " dias"
+	StatusLbl.Text = "  " .. L("hubStatus") .. ": " .. L("activeStatus")
+
+	AimStatusBtn.Text = aimbotPlayersEnabled and (L("aimbotPlayer") .. ": ON") or (L("aimbotPlayer") .. ": OFF")
+	AimStatusBtn.TextColor3 = aimbotPlayersEnabled and Color3.fromRGB(100, 255, 100) or Color3.fromRGB(255, 100, 100)
+
+	EspPlayerBtn.Text = espPlayersEnabled and (L("espPlayer") .. ": ON") or (L("espPlayer") .. ": OFF")
+	EspPlayerBtn.TextColor3 = espPlayersEnabled and Color3.fromRGB(100, 255, 100) or Color3.fromRGB(255, 100, 100)
+
+	WallCheckBtn.Text = wallCheckEnabled and (L("wallCheck") .. ": " .. L("visibleOnly")) or (L("wallCheck") .. ": " .. L("throughWall"))
+	WallCheckBtn.TextColor3 = wallCheckEnabled and Color3.fromRGB(100, 255, 150) or Color3.fromRGB(255, 180, 80)
+
+	TeamCheckBtn.Text = L("teamCheck") .. ": " .. (teamCheckEnabled and "ON" or "OFF")
+	TeamCheckBtn.TextColor3 = teamCheckEnabled and Color3.fromRGB(100, 255, 150) or Color3.fromRGB(255, 100, 100)
+
+	EspColorBtn.Text = L("espColorLabel") .. ": " .. getEnemyEspColorName()
+	EspColorBtn.TextColor3 = getEnemyEspColor()
+
+	FovLbl.Text = L("fovRadius")
+	AimDistLbl.Text = L("aimDist")
+	EspDistLbl.Text = L("espDist")
+
+	EspNpcBtn.Text = espNpcEnabled and (L("espNpc") .. ": ON") or (L("espNpc") .. ": OFF")
+	EspNpcBtn.TextColor3 = espNpcEnabled and Color3.fromRGB(100, 255, 100) or Color3.fromRGB(255, 100, 100)
+
+	AimNpcStatusBtn.Text = aimbotNpcEnabled and (L("aimNpc") .. ": ON") or (L("aimNpc") .. ": OFF")
+	AimNpcStatusBtn.TextColor3 = aimbotNpcEnabled and Color3.fromRGB(100, 255, 100) or Color3.fromRGB(255, 100, 100)
+
+	AutoFarmBtn.Text = autoFarmEnabled and (L("autoFarm") .. ": ON") or (L("autoFarm") .. ": OFF")
+	AutoFarmBtn.TextColor3 = autoFarmEnabled and Color3.fromRGB(100, 255, 100) or Color3.fromRGB(255, 100, 100)
+
+	NpcFovLbl.Text = L("npcFov")
+	NpcDistLbl.Text = L("npcDist")
+
+	AimKeyBtn.Text = L("aimKey") .. ": [ " .. aimKey.Name .. " ]"
+	EspKeyBtn.Text = L("espKey") .. ": [ " .. espKey.Name .. " ]"
+	AimNpcKeyBtn.Text = L("aimNpcKey") .. ": [ " .. npcAimKey.Name .. " ]"
+
+	ProfileTitleLbl.Text = L("profileTitle")
+	SaveProfileBtn.Text = L("saveProfile")
+	LoadProfileBtn.Text = L("loadProfile")
+
+	LangTitleLbl.Text = L("langTitle")
+	WallpaperInfoLbl.Text = "  ✨ " .. L("wallpaperStatus")
+
+	GuideTitleLbl.Text = L("guideTitle")
+	GuideTextLbl.Text = L("guideText")
+	CreditsTitleLbl.Text = L("creditsTitle")
+	ContactLbl.Text = "  " .. L("contactDiscord")
+
+	LangPtBtn.TextColor3 = (currentLanguage == "PT") and Color3.fromRGB(100, 255, 100) or Color3.fromRGB(180, 180, 180)
+	LangEnBtn.TextColor3 = (currentLanguage == "EN") and Color3.fromRGB(100, 255, 100) or Color3.fromRGB(180, 180, 180)
+end
+
+-- ==========================================
+-- ANIMAÇÃO DE ABERTURA
+-- ==========================================
+local function animateMenu(open)
+	if open then
+		MainFrame.Visible = true
+		setMouseBehavior(true)
+		MainFrame.Size = UDim2.new(0, 0, 0, 0)
+		MainFrame.Position = UDim2.new(0.5, 0, 0.4, 0)
+
+		local tweenInfo = TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+		TweenService:Create(MainFrame, tweenInfo, {
+			Size = UDim2.new(0, 540, 0, 380),
+			Position = UDim2.new(0.5, -270, 0.4, -190)
+		}):Play()
+	else
+		setMouseBehavior(false)
+		local tweenInfo = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		local tw = TweenService:Create(MainFrame, tweenInfo, {
+			Size = UDim2.new(0, 0, 0, 0),
+			Position = UDim2.new(0.5, 0, 0.4, 0)
+		})
+		tw:Play()
+		tw.Completed:Connect(function()
+			if MainFrame then MainFrame.Visible = false end
+		end)
+	end
+end
+
+loadConfig("config_1")
+updateUI()
+animateMenu(true)
+
+-- ==========================================
+-- CÍRCULO DE FOV
+-- ==========================================
+local hasDrawing, FOVCircle = pcall(function()
+	local c = Drawing.new("Circle")
+	c.Visible = false
+	c.Color = Color3.fromRGB(255, 255, 255)
+	c.Thickness = 1
+	c.NumSides = 32
+	c.Filled = false
+	c.Transparency = 0.6
+	return c
+end)
+if not hasDrawing then FOVCircle = nil end
+
+-- ==========================================
+-- NPCs
+-- ==========================================
+local function isValidNPC(model)
+	if not model:IsA("Model") then return false end
+	if Players:GetPlayerFromCharacter(model) then return false end
+	local hum = model:FindFirstChildOfClass("Humanoid")
+	local root = model:FindFirstChild("HumanoidRootPart") or model:FindFirstChild("Head") or model:FindFirstChildWhichIsA("BasePart")
+	return (hum and root ~= nil)
+end
+
+local function initialScanNPCs()
+	cachedNPCs = {}
+	for _, obj in ipairs(Workspace:GetDescendants()) do
+		if isValidNPC(obj) then table.insert(cachedNPCs, obj) end
+	end
+end
+initialScanNPCs()
+
+getgenv().StreetHub_DescendantConn = Workspace.DescendantAdded:Connect(function(child)
+	task.wait(0.1)
+	if isValidNPC(child) then
+		if not table.find(cachedNPCs, child) then table.insert(cachedNPCs, child) end
+	end
+end)
+
+-- ==========================================
+-- SUPORTE E ALVOS
+-- ==========================================
+local function isDownedOrDead(character, humanoid)
+	if not character or not humanoid then return true end
+	if humanoid.Health <= 0 then return true end
+	if humanoid:GetState() == Enum.HumanoidStateType.Dead then return true end
+
+	if character:GetAttribute("Downed") == true or character:GetAttribute("Knocked") == true or character:GetAttribute("Ragdoll") == true then
+		return true
+	end
+
+	local downedVal = character:FindFirstChild("Downed", true) or character:FindFirstChild("Knocked", true) or character:FindFirstChild("IsDowned", true)
+	if downedVal and downedVal:IsA("BoolValue") and downedVal.Value == true then return true end
+
+	if humanoid.PlatformStand and humanoid.Health <= 15 then return true end
+	return false
+end
+
+local function isTargetVisible(targetPart, targetCharacter)
+	if not wallCheckEnabled then return true end
+	local origin = Camera.CFrame.Position
+	local direction = targetPart.Position - origin
+
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = {LocalPlayer.Character, targetCharacter, Camera}
+	params.IgnoreWater = true
+
+	local result = Workspace:Raycast(origin, direction, params)
+	return result == nil
+end
+
+local function getBestPlayerTarget()
+	local myChar = LocalPlayer.Character
+	if not myChar or not myChar:FindFirstChild("HumanoidRootPart") then return nil end
+	local myPos = myChar.HumanoidRootPart.Position
+
+	local maxFov = tonumber(FovBox.Text) or 180
+	local maxDist = tonumber(AimDistBox.Text) or 400
+	local screenCenter = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
+
+	local bestHead = nil
+	local closestScreenDist = maxFov
+
+	for _, player in ipairs(Players:GetPlayers()) do
+		local skipAlly = teamCheckEnabled and isTeammate(player)
+		if player ~= LocalPlayer and not skipAlly and player.Character then
+			local char = player.Character
+			local hum = char:FindFirstChildOfClass("Humanoid")
+			local head = char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart")
+
+			if hum and head and not isDownedOrDead(char, hum) then
+				local worldDist = (myPos - head.Position).Magnitude
+				if worldDist <= maxDist then
+					local screenPos, onScreen = Camera:WorldToViewportPoint(head.Position)
+					if onScreen then
+						local distFromCenter = (Vector2.new(screenPos.X, screenPos.Y) - screenCenter).Magnitude
+						if distFromCenter <= closestScreenDist then
+							if isTargetVisible(head, char) then
+								closestScreenDist = distFromCenter
+								bestHead = head
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+	return bestHead
+end
+
+local function getBestNpcTarget()
+	local myChar = LocalPlayer.Character
+	if not myChar or not myChar:FindFirstChild("HumanoidRootPart") then return nil end
+	local myPos = myChar.HumanoidRootPart.Position
+
+	local maxFov = tonumber(NpcFovBox.Text) or 200
+	local maxDist = tonumber(NpcDistBox.Text) or 500
+	local screenCenter = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
+
+	local bestHead = nil
+	local closestScreenDist = maxFov
+
+	for i = #cachedNPCs, 1, -1 do
+		local npc = cachedNPCs[i]
+		if npc and npc.Parent then
+			local hum = npc:FindFirstChildOfClass("Humanoid")
+			local head = npc:FindFirstChild("Head") or npc:FindFirstChild("HumanoidRootPart")
+			if hum and hum.Health > 0 and head then
+				local worldDist = (myPos - head.Position).Magnitude
+				if worldDist <= maxDist then
+					local screenPos, onScreen = Camera:WorldToViewportPoint(head.Position)
+					if onScreen then
+						local screenDist = (Vector2.new(screenPos.X, screenPos.Y) - screenCenter).Magnitude
+						if screenDist <= closestScreenDist then
+							closestScreenDist = screenDist
+							bestHead = head
+						end
+					end
+				end
+			end
+		else
+			table.remove(cachedNPCs, i)
+		end
+	end
+	return bestHead
+end
+
+-- ==========================================
+-- HIGHLIGHTS E ESP
+-- ==========================================
+local function setHighlight(model, active, fillColor)
+	if active then
+		local hl = highlights[model]
+		if not hl or not hl.Parent then
+			hl = Instance.new("Highlight")
+			hl.Name = "Street_ESP"
+			hl.Adornee = model
+			hl.FillTransparency = 0.5
+			hl.OutlineColor = Color3.fromRGB(255, 255, 255)
+			hl.OutlineTransparency = 0
+			hl.Parent = model
+			highlights[model] = hl
+		end
+		hl.FillColor = fillColor
+	else
+		if highlights[model] then
+			pcall(function() highlights[model]:Destroy() end)
+			highlights[model] = nil
+		end
+	end
+end
+
+local function updateEspText(model, topString, botString, color, active)
+	if active then
+		if not espDrawings[model] then
+			local top = Drawing.new("Text")
+			top.Size = 13; top.Center = true; top.Outline = true
+			local bot = Drawing.new("Text")
+			bot.Size = 11; bot.Center = true; bot.Outline = true; bot.Color = Color3.fromRGB(200, 200, 200)
+			espDrawings[model] = {Top = top, Bot = bot}
+		end
+
+		local texts = espDrawings[model]
+		texts.Top.Visible = true; texts.Top.Text = topString; texts.Top.Color = color
+		texts.Bot.Visible = true; texts.Bot.Text = botString
+		local root = model:FindFirstChild("Head") or model:FindFirstChild("HumanoidRootPart")
+		if root then
+			local screenPos, onScreen = Camera:WorldToViewportPoint(root.Position + Vector3.new(0, 2.5, 0))
+			if onScreen then
+				texts.Top.Position = Vector2.new(screenPos.X, screenPos.Y - 12)
+				texts.Bot.Position = Vector2.new(screenPos.X, screenPos.Y + 4)
+			else
+				texts.Top.Visible = false; texts.Bot.Visible = false
+			end
+		end
+	else
+		if espDrawings[model] then
+			pcall(function()
+				espDrawings[model].Top:Remove()
+				espDrawings[model].Bot:Remove()
+			end)
+			espDrawings[model] = nil
+		end
+	end
+end
+
+local function clearAllESP()
+	for model, hl in pairs(highlights) do
+		pcall(function() if hl and hl.Parent then hl:Destroy() end end)
+	end
+	highlights = {}
+
+	for model, texts in pairs(espDrawings) do
+		pcall(function()
+			if texts.Top then texts.Top:Remove() end
+			if texts.Bot then texts.Bot:Remove() end
+		end)
+	end
+	espDrawings = {}
+end
+
+-- ==========================================
+-- LOOP PRINCIPAL
+-- ==========================================
+getgenv().StreetHub_Loop = RunService.RenderStepped:Connect(function()
+	if MainFrame and MainFrame.Visible then
+		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+		UserInputService.MouseIconEnabled = true
+	end
+
+	local myChar = LocalPlayer.Character
+	local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+
+	local isAnyFeatureActive = aimbotPlayersEnabled or aimbotNpcEnabled or autoFarmEnabled or espNpcEnabled
+	local activeFov = (autoFarmEnabled or aimbotNpcEnabled) and (tonumber(NpcFovBox.Text) or 200) or (tonumber(FovBox.Text) or 180)
+
+	if FOVCircle then
+		FOVCircle.Visible = isAnyFeatureActive
+		FOVCircle.Radius = activeFov
+		FOVCircle.Position = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
+	end
+
+	if aimbotPlayersEnabled and isAiming then
+		local targetHead = getBestPlayerTarget()
+		if targetHead then Camera.CFrame = CFrame.new(Camera.CFrame.Position, targetHead.Position) end
+	end
+
+	if aimbotNpcEnabled and isAiming then
+		local targetHead = getBestNpcTarget()
+		if targetHead then Camera.CFrame = CFrame.new(Camera.CFrame.Position, targetHead.Position) end
+	end
+
+	if autoFarmEnabled and myRoot then
+		local currentTool = myChar and myChar:FindFirstChildOfClass("Tool")
+		if currentTool then
+			local targetHead = getBestNpcTarget()
+			if targetHead then
+				local npcModel = targetHead.Parent
+				local hum = npcModel:FindFirstChildOfClass("Humanoid")
+
+				if hum and hum.Health > 0 then
+					autoFarmTarget = npcModel
+					Camera.CFrame = CFrame.new(Camera.CFrame.Position, targetHead.Position)
+					simulateRightClick(true)
+
+					local now = tick()
+					if now - lastShotTick >= 0.2 then
+						lastShotTick = now
+						simulateLeftClick()
+					end
+				else
+					simulateRightClick(false); autoFarmTarget = nil
+				end
+			else
+				simulateRightClick(false); autoFarmTarget = nil
+			end
+		else
+			simulateRightClick(false); autoFarmTarget = nil
+		end
+	else
+		if isCurrentlyAimingDownSights then simulateRightClick(false) end
+		autoFarmTarget = nil
+	end
+
+	if myRoot then
+		local maxEspDist = tonumber(EspDistBox.Text) or 600
+		local enemyColor = getEnemyEspColor()
+
+		for _, player in ipairs(Players:GetPlayers()) do
+			if player ~= LocalPlayer and player.Character then
+				local char = player.Character
+				local hum = char:FindFirstChildOfClass("Humanoid")
+				local root = char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("Head")
+
+				if espPlayersEnabled and hum and root and hum.Health > 0 then
+					local dist = (myRoot.Position - root.Position).Magnitude
+					if dist <= maxEspDist then
+						local isDown = isDownedOrDead(char, hum)
+						local sameTeam = teamCheckEnabled and isTeammate(player)
+
+						local color
+						if isDown then
+							color = Color3.fromRGB(130, 130, 130)
+						elseif sameTeam then
+							color = allyEspColor
+						else
+							color = enemyColor
+						end
+
+						local tag = sameTeam and "[ALL] " or ""
+						setHighlight(char, true, color)
+						updateEspText(char, tag .. player.DisplayName, string.format("@%s [%dm]", player.Name, math.floor(dist)), color, true)
+					else
+						setHighlight(char, false); updateEspText(char, "", "", Color3.new(), false)
+					end
+				else
+					setHighlight(char, false); updateEspText(char, "", "", Color3.new(), false)
+				end
+			end
+		end
+
+		local maxNpcDist = tonumber(NpcDistBox.Text) or 500
+		if espNpcEnabled then
+			for _, npc in ipairs(cachedNPCs) do
+				if npc and npc.Parent then
+					local root = npc:FindFirstChild("HumanoidRootPart") or npc:FindFirstChild("Head")
+					local hum = npc:FindFirstChildOfClass("Humanoid")
+					if root and hum and hum.Health > 0 then
+						local dist = (myRoot.Position - root.Position).Magnitude
+						if dist <= maxNpcDist then
+							setHighlight(npc, true, Color3.fromRGB(255, 170, 0))
+							updateEspText(npc, npc.Name, string.format("[%dm]", math.floor(dist)), Color3.fromRGB(255, 170, 0), true)
+						else
+							setHighlight(npc, false); updateEspText(npc, "", "", Color3.new(), false)
+						end
+					else
+						setHighlight(npc, false); updateEspText(npc, "", "", Color3.new(), false)
+					end
+				end
+			end
+		else
+			for _, npc in ipairs(cachedNPCs) do
+				setHighlight(npc, false)
+				updateEspText(npc, "", "", Color3.new(), false)
+			end
+		end
+	end
+end)
+
+-- ==========================================
+-- ABAS
+-- ==========================================
+local function switchTab(selected)
+	ContainerHome.Visible = (selected == "Home")
+	ContainerPvP.Visible = (selected == "PvP")
+	ContainerFarm.Visible = (selected == "Farm")
+	ContainerSettings.Visible = (selected == "Settings")
+	ContainerHelp.Visible = (selected == "Help")
+
+	local tabs = {
+		[TabHomeBtn] = (selected == "Home"),
+		[TabPvPBtn] = (selected == "PvP"),
+		[TabFarmBtn] = (selected == "Farm"),
+		[TabSettingsBtn] = (selected == "Settings"),
+		[TabHelpBtn] = (selected == "Help")
+	}
+
+	for btn, isActive in pairs(tabs) do
+		TweenService:Create(btn, TweenInfo.new(0.15), {
+			BackgroundColor3 = isActive and Color3.fromRGB(45, 45, 58) or Color3.fromRGB(24, 24, 30)
+		}):Play()
+		btn.TextColor3 = isActive and Color3.fromRGB(100, 255, 150) or Color3.fromRGB(180, 180, 180)
+	end
+end
+
+TabHomeBtn.MouseButton1Click:Connect(function() switchTab("Home") end)
+TabPvPBtn.MouseButton1Click:Connect(function() switchTab("PvP") end)
+TabFarmBtn.MouseButton1Click:Connect(function() switchTab("Farm") end)
+TabSettingsBtn.MouseButton1Click:Connect(function() switchTab("Settings") end)
+TabHelpBtn.MouseButton1Click:Connect(function() switchTab("Help") end)
+
+-- ==========================================
+-- EVENTOS DE AJUSTES
+-- ==========================================
+Profile1Btn.MouseButton1Click:Connect(function()
+	activeProfile = "config_1"
+	Profile1Btn.TextColor3 = Color3.fromRGB(100, 220, 255)
+	Profile2Btn.TextColor3 = Color3.fromRGB(180, 180, 180)
+	Profile3Btn.TextColor3 = Color3.fromRGB(180, 180, 180)
+	loadConfig("config_1"); updateUI()
+end)
+
+Profile2Btn.MouseButton1Click:Connect(function()
+	activeProfile = "config_2"
+	Profile1Btn.TextColor3 = Color3.fromRGB(180, 180, 180)
+	Profile2Btn.TextColor3 = Color3.fromRGB(100, 220, 255)
+	Profile3Btn.TextColor3 = Color3.fromRGB(180, 180, 180)
+	loadConfig("config_2"); updateUI()
+end)
+
+Profile3Btn.MouseButton1Click:Connect(function()
+	activeProfile = "config_3"
+	Profile1Btn.TextColor3 = Color3.fromRGB(180, 180, 180)
+	Profile2Btn.TextColor3 = Color3.fromRGB(180, 180, 180)
+	Profile3Btn.TextColor3 = Color3.fromRGB(100, 220, 255)
+	loadConfig("config_3"); updateUI()
+end)
+
+SaveProfileBtn.MouseButton1Click:Connect(function() saveConfig() end)
+LoadProfileBtn.MouseButton1Click:Connect(function() loadConfig(activeProfile); updateUI() end)
+
+LangPtBtn.MouseButton1Click:Connect(function() currentLanguage = "PT"; updateUI(); saveConfig() end)
+LangEnBtn.MouseButton1Click:Connect(function() currentLanguage = "EN"; updateUI(); saveConfig() end)
+
+AimStatusBtn.MouseButton1Click:Connect(function() aimbotPlayersEnabled = not aimbotPlayersEnabled; updateUI(); saveConfig() end)
+EspPlayerBtn.MouseButton1Click:Connect(function()
+	espPlayersEnabled = not espPlayersEnabled
+	if not espPlayersEnabled then
+		for _, player in ipairs(Players:GetPlayers()) do
+			if player.Character then
+				setHighlight(player.Character, false)
+				updateEspText(player.Character, "", "", Color3.new(), false)
+			end
+		end
+		clearAllESP()
+	end
+	updateUI()
+	saveConfig()
+end)
+
+WallCheckBtn.MouseButton1Click:Connect(function() wallCheckEnabled = not wallCheckEnabled; updateUI(); saveConfig() end)
+TeamCheckBtn.MouseButton1Click:Connect(function() teamCheckEnabled = not teamCheckEnabled; updateUI(); saveConfig() end)
+
+EspColorBtn.MouseButton1Click:Connect(function()
+	currentEspColorIndex = (currentEspColorIndex % #espColorPresets) + 1
+	updateUI()
+	saveConfig()
+end)
+
+EspNpcBtn.MouseButton1Click:Connect(function()
+	espNpcEnabled = not espNpcEnabled
+	if not espNpcEnabled then
+		for _, npc in ipairs(cachedNPCs) do
+			setHighlight(npc, false)
+			updateEspText(npc, "", "", Color3.new(), false)
+		end
+		clearAllESP()
+	end
+	updateUI()
+	saveConfig()
+end)
+
+AimNpcStatusBtn.MouseButton1Click:Connect(function() aimbotNpcEnabled = not aimbotNpcEnabled; updateUI(); saveConfig() end)
+AutoFarmBtn.MouseButton1Click:Connect(function()
+	autoFarmEnabled = not autoFarmEnabled; autoFarmTarget = nil
+	if not autoFarmEnabled then simulateRightClick(false) end
+	updateUI(); saveConfig()
+end)
+
+AimKeyBtn.MouseButton1Click:Connect(function() waitingForKey = "aim"; AimKeyBtn.Text = "..." end)
+EspKeyBtn.MouseButton1Click:Connect(function() waitingForKey = "esp"; EspKeyBtn.Text = "..." end)
+AimNpcKeyBtn.MouseButton1Click:Connect(function() waitingForKey = "aimNpc"; AimNpcKeyBtn.Text = "..." end)
+
+getgenv().StreetHub_InputBegan = UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	if waitingForKey and input.UserInputType == Enum.UserInputType.Keyboard then
+		if waitingForKey == "aim" then aimKey = input.KeyCode
+		elseif waitingForKey == "esp" then espKey = input.KeyCode
+		elseif waitingForKey == "aimNpc" then npcAimKey = input.KeyCode end
+		waitingForKey = nil; updateUI(); saveConfig()
+		return
+	end
+
+	if input.UserInputType == Enum.UserInputType.MouseButton2 then isAiming = true end
+	if gameProcessed then return end
+
+	if input.KeyCode == aimKey then aimbotPlayersEnabled = not aimbotPlayersEnabled; updateUI(); saveConfig()
+	elseif input.KeyCode == espKey then
+		espPlayersEnabled = not espPlayersEnabled
+		if not espPlayersEnabled then
+			for _, player in ipairs(Players:GetPlayers()) do
+				if player.Character then
+					setHighlight(player.Character, false)
+					updateEspText(player.Character, "", "", Color3.new(), false)
+				end
+			end
+			clearAllESP()
+		end
+		updateUI()
+		saveConfig()
+	elseif input.KeyCode == npcAimKey then aimbotNpcEnabled = not aimbotNpcEnabled; updateUI(); saveConfig()
+	elseif input.KeyCode == menuKey then
+		local willBeVisible = not MainFrame.Visible
+		animateMenu(willBeVisible)
+	end
+end)
+
+getgenv().StreetHub_InputEnded = UserInputService.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton2 then isAiming = false end
+end)
+
+CloseBtn.MouseButton1Click:Connect(function()
+	pcall(function()
+		simulateRightClick(false)
+		setMouseBehavior(false)
+		if getgenv().StreetHub_Loop then getgenv().StreetHub_Loop:Disconnect() end
+		if getgenv().StreetHub_InputBegan then getgenv().StreetHub_InputBegan:Disconnect() end
+		if getgenv().StreetHub_InputEnded then getgenv().StreetHub_InputEnded:Disconnect() end
+		if getgenv().StreetHub_DescendantConn then getgenv().StreetHub_DescendantConn:Disconnect() end
+		if FOVCircle then FOVCircle:Remove() end
+		clearAllESP()
+		ScreenGui:Destroy()
+	end)
+end)
