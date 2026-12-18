@@ -1,11 +1,11 @@
 -- ============================================================================
--- STREET HUB - VERSÃO ATUALIZADA (v2)
+-- STREET HUB - VERSÃO ATUALIZADA (v11)
 -- Alterações aplicadas:
 -- 1. Mouse reconhecido nos seletores de tecla (MB1, MB2, MB3) sem conflito com clique.
 -- 2. Reset real de WalkSpeed / JumpPower / JumpHeight ao desativar Speed e Jump.
 -- 3. Feedback unificado: removido aviso duplicado (StarterGui:SetCore) no canto inferior direito;
 --    quando o feedback está OFF, nada aparece e o aviso ativo some na hora.
--- 4. Sistema de ESC corrigido: nunca grava/exibe "Escape", sempre limpa para N/A (nil).
+-- 4. Sistema de ESC corrigido (v11): nunca grava/exibe "Escape", sempre limpa para N/A (nil).
 -- 5. Friend List na aba PvP atualizada com lista dinâmica dos jogadores do servidor atual.
 -- ============================================================================
 
@@ -122,26 +122,33 @@ local MOUSE_BINDS = {
 local function getBindName(bindItem)
 	if not bindItem then return nil end
 	if typeof(bindItem) == "EnumItem" then
+		if bindItem == Enum.KeyCode.Escape then return nil end
 		if bindItem.EnumType == Enum.UserInputType then
 			return MOUSE_BINDS[bindItem] or bindItem.Name
 		end
 		return bindItem.Name
 	end
 	if type(bindItem) == "string" then
+		local low = string.lower(bindItem)
+		if low == "" or low == "escape" or low == "esc" or low == "n/a" or low == "none" or low == "nil" then
+			return nil
+		end
 		return bindItem
 	end
 	return nil
 end
 
 local function parseBindFromName(name)
-	if not name or name == "" or string.lower(name) == "escape" then
+	if not name or type(name) ~= "string" then return nil end
+	local low = string.lower(name)
+	if low == "" or low == "escape" or low == "esc" or low == "n/a" or low == "none" or low == "nil" then
 		return nil
 	end
 	if name == "MB1" or name == "MouseButton1" then return Enum.UserInputType.MouseButton1 end
 	if name == "MB2" or name == "MouseButton2" then return Enum.UserInputType.MouseButton2 end
 	if name == "MB3" or name == "MouseButton3" then return Enum.UserInputType.MouseButton3 end
 	local ok, kc = pcall(function() return Enum.KeyCode[name] end)
-	if ok and kc then return kc end
+	if ok and kc and kc ~= Enum.KeyCode.Escape then return kc end
 	local ok2, uit = pcall(function() return Enum.UserInputType[name] end)
 	if ok2 and uit and MOUSE_BINDS[uit] then return uit end
 	return nil
@@ -222,7 +229,7 @@ local STATE = {
 	infiniteJumpKey = nil,
 
 	clickTpEnabled = false,
-	clickTpKeys = { Enum.KeyCode.LeftControl }, -- 1 ou 2 teclas/botões do mouse (ou vazio se limpo com ESC)
+	clickTpKeys = { Enum.KeyCode.LeftControl },
 
 	antiFlingEnabled = true,
 	antiFlingKey = nil,
@@ -232,7 +239,7 @@ local STATE = {
 	antiAfkKey = nil,
 
 	staffAlertEnabled = false,
-	staffAutoDisconnect = false, -- Desativado por padrão
+	staffAutoDisconnect = false,
 	alertedStaff = {},
 	disconnectingForStaff = false,
 
@@ -240,9 +247,9 @@ local STATE = {
 	selectedPlayer = nil,
 	spectatingPlayer = nil,
 	isFlinging = false,
-	waitingForKey = nil, -- { target = string, startTime = number, collected = {} }
+	waitingForKey = nil,
 	feedbackEnabled = true,
-	vipActive = false, -- Preparado para função futura (ON apenas se tiver VIP)
+	vipActive = false,
 	gameName = "Desconhecido"
 }
 
@@ -342,7 +349,7 @@ local LANG = {
 		settingsSectionProfiles = "Perfis Salvos & Idioma",
 		settingsSectionTheme = "Aparência & Wallpaper",
 		vipLabel = "VIP", accountDaysPrefix = "Dias da conta: ",
-		guideTitle = "Guia Completo — Como Usar o Street Hub:",
+		guideTitle = "Guia Completo — Como Usar o Street Hub v11:",
 		guideText = "• Abrir / Fechar Hub: Pressione [RightShift] com animação suave.\n• Teclas, Mouse & ESC: Clique em qualquer botão de tecla e aperte teclado ou botão do mouse (MB1/MB2/MB3); apertar [ESC] limpa a tecla para [N/A].\n• Click TP Customizável: Escolha de 1 a 2 teclas/botões + Clique (ex.: Ctrl+Click ou F+S+Click) ou aperte [ESC] para deixar [N/A].\n• Speed / Jump / Inf Jump: Ao desativar Speed ou Jump, os valores voltam imediatamente ao padrão do jogo.\n• Staff Alert & Auto-Disconnect: 'Avisar Staff' envia aviso único (sem duplicata) quando staff entra; 'Desconectar Staff' vem OFF por padrão e desconecta ao detectar staff quando ligado.\n• Anti-Fling Otimizado: Protege contra fling sem travar o FPS.\n• Friend List no PvP: Escolha direto na lista de jogadores do servidor; amigos ficam em VERDE no ESP e são ignorados pelo Aimbot.\n• Visual FOV: Ligue ou desligue o círculo FOV pela switch em [PvP] e [Farm NPC].\n• Feedback & Limpeza: Controle o feedback em [Ajustes]. Ao clicar em [X], o hub faz limpeza total.",
 		creditsTitle = "Créditos Oficiais", contactDiscord = "Contato Discord: contaativa"
 	},
@@ -378,7 +385,7 @@ local LANG = {
 		settingsSectionProfiles = "Saved Profiles & Language",
 		settingsSectionTheme = "Appearance & Wallpaper",
 		vipLabel = "VIP", accountDaysPrefix = "Account days: ",
-		guideTitle = "Complete Guide — How to Use Street Hub:",
+		guideTitle = "Complete Guide — How to Use Street Hub v11:",
 		guideText = "• Open / Close Hub: Press [RightShift] with smooth animation.\n• Keys, Mouse & ESC: Click any keybind button and press a key or mouse button (MB1/MB2/MB3); pressing [ESC] clears it to [N/A].\n• Custom Click TP: Choose 1 to 2 keys/buttons + Click (e.g. Ctrl+Click or F+S+Click) or press [ESC] for [N/A].\n• Speed / Jump / Inf Jump: Disabling Speed or Jump immediately restores the game defaults.\n• Staff Alert & Auto-Disconnect: 'Staff Alert' sends a single notice (no duplicate); 'Staff Auto-DC' starts OFF.\n• Optimized Anti-Fling: Prevents fling physics without FPS drops.\n• PvP Friend List: Pick directly from the current server player list; friends show GREEN on ESP and are ignored by Aimbot.\n• Visual FOV: Toggle the FOV circle with the switch in both [PvP] and [NPC Farm].\n• Feedback & Cleanup: Toggle feedback in [Settings]. Clicking [X] runs full cleanup.",
 		creditsTitle = "Official Credits", contactDiscord = "Discord Contact: contaativa"
 	}
@@ -486,7 +493,6 @@ local function pushFeedback(msg, col, dur)
 	end)
 end
 
--- Centralizado: nunca dispara StarterGui:SetCore("SendNotification") duplicado
 local function notify(title, text, duration, col)
 	if isDestroying or not STATE.feedbackEnabled then
 		hideFeedbackImmediate()
@@ -993,9 +999,9 @@ local function makeSlider(parent, pos, width, minV, maxV, defV, onChange)
 	end
 end
 
--- ==========================================
+-- ============================================================================
 -- CONSTRUÇÃO DA INTERFACE PRINCIPAL
--- ==========================================
+-- ============================================================================
 UI.ScreenGui = Instance.new("ScreenGui")
 UI.ScreenGui.Name = "StreetHub_ScreenGui"
 UI.ScreenGui.ResetOnSpawn = false
@@ -1070,7 +1076,7 @@ TopLine.BackgroundColor3 = THEME.Stroke
 TopLine.BackgroundTransparency = 0.4
 TopLine.BorderSizePixel = 0
 TopLine.ZIndex = 2
-TopLine.Parent = TopBar
+TopBar.Parent = TopBar
 
 local LogoBadge = Instance.new("TextLabel")
 LogoBadge.Size = UDim2.new(0, 30, 0, 30)
@@ -1086,10 +1092,10 @@ corner(LogoBadge, 11)
 stroke(LogoBadge, THEME.AccentSoft, 1, 0.35)
 
 local TitleLbl = Instance.new("TextLabel")
-TitleLbl.Size = UDim2.new(0, 240, 1, 0)
+TitleLbl.Size = UDim2.new(0, 260, 1, 0)
 TitleLbl.Position = UDim2.new(0, 52, 0, 0)
 TitleLbl.BackgroundTransparency = 1
-TitleLbl.Text = "STREET HUB"
+TitleLbl.Text = "STREET HUB  v11"
 TitleLbl.TextColor3 = THEME.AccentSoft
 TitleLbl.TextSize = 16
 TitleLbl.Font = Enum.Font.GothamBold
@@ -1866,7 +1872,6 @@ fLayout.Parent = UI.FriendScroll
 refreshFriendList = function()
 	if isDestroying or not UI.FriendScroll or not UI.PvpServerScroll then return end
 
-	-- Limpa ambas as listas
 	for _, ch in ipairs(UI.PvpServerScroll:GetChildren()) do
 		if ch:IsA("TextButton") then ch:Destroy() end
 	end
@@ -1874,7 +1879,6 @@ refreshFriendList = function()
 		if ch:IsA("Frame") then ch:Destroy() end
 	end
 
-	-- 1) Lista dinâmica dos jogadores no servidor atual
 	local srvIdx = 0
 	for _, plr in ipairs(Players:GetPlayers()) do
 		if plr ~= LocalPlayer then
@@ -1913,7 +1917,6 @@ refreshFriendList = function()
 	end
 	UI.PvpServerScroll.CanvasSize = UDim2.new(0, 0, 0, srvIdx * 28)
 
-	-- 2) Lista dos amigos adicionados
 	local entries = {}
 	for uidStr, info in pairs(STATE.friendList) do
 		if type(info) == "table" then
@@ -2194,6 +2197,7 @@ saveConfig = function()
 				if nm then table.insert(tpNames, nm) end
 			end
 			local payload = {
+				version = "v11",
 				language = CFG.language,
 				feedbackEnabled = STATE.feedbackEnabled,
 				espColorIndex = CFG.espColorIndex,
@@ -2835,7 +2839,7 @@ G.StreetHub_JumpRequest = UserInputService.JumpRequest:Connect(function()
 end)
 
 -- ============================================================================
--- CONEXÕES DE EVENTOS & CAPTURA DE TECLAS/MOUSE + ESC
+-- CONEXÕES DE EVENTOS & CAPTURA DE TECLAS/MOUSE + ESC (v11)
 -- ============================================================================
 for name, btn in pairs(UI.Tabs) do
 	btn.MouseButton1Click:Connect(function() switchTab(name) end)
@@ -2950,7 +2954,6 @@ UI.StaffDcToggle.MouseButton1Click:Connect(function()
 	end
 end)
 
--- Botões de Keybind (com pequeno delay startTime para não capturar o clique de abertura)
 local function beginBindCapture(target, btnRef, customText)
 	STATE.waitingForKey = {
 		target = target,
@@ -2958,7 +2961,7 @@ local function beginBindCapture(target, btnRef, customText)
 		collected = {}
 	}
 	if btnRef then
-		btnRef.Text = customText or "..."
+		btnRef.Text = customText or "... (ESC = N/A)"
 	end
 end
 
@@ -3120,11 +3123,17 @@ local function areClickTpKeysHeld()
 	return true
 end
 
+local function isEscapeInput(inp)
+	if not inp then return false end
+	if inp.KeyCode == Enum.KeyCode.Escape then return true end
+	local kName = inp.KeyCode and string.lower(tostring(inp.KeyCode.Name)) or ""
+	return kName == "escape" or kName == "esc"
+end
+
 G.StreetHub_InputBegan = UserInputService.InputBegan:Connect(function(inp, gp)
 	if isDestroying then return end
 
 	if STATE.waitingForKey then
-		-- Ignora o próprio clique que acabou de ativar o modo de captura
 		if os.clock() - (STATE.waitingForKey.startTime or 0) < 0.14 then
 			return
 		end
@@ -3132,13 +3141,13 @@ G.StreetHub_InputBegan = UserInputService.InputBegan:Connect(function(inp, gp)
 		local isKeyboard = (inp.UserInputType == Enum.UserInputType.Keyboard)
 		local isMouseBtn = (MOUSE_BINDS[inp.UserInputType] ~= nil)
 
-		if not isKeyboard and not isMouseBtn then
+		if not isKeyboard and not isMouseBtn and not isEscapeInput(inp) then
 			return
 		end
 
 		local waitInfo = STATE.waitingForKey
 		local target = waitInfo.target
-		local isEsc = isKeyboard and (inp.KeyCode == Enum.KeyCode.Escape or string.lower(tostring(inp.KeyCode.Name)) == "escape")
+		local isEsc = isEscapeInput(inp)
 
 		if target == "clicktp" then
 			if isEsc then
@@ -3180,8 +3189,12 @@ G.StreetHub_InputBegan = UserInputService.InputBegan:Connect(function(inp, gp)
 			return
 		end
 
-		-- Para binds normais: ESC sempre limpa para nil (N/A) e NUNCA grava "Escape"
 		local chosenBind = isEsc and nil or (isKeyboard and inp.KeyCode or inp.UserInputType)
+		if chosenBind == Enum.KeyCode.Escape then
+			chosenBind = nil
+			isEsc = true
+		end
+
 		if target == "aim" then STATE.aimKey = chosenBind
 		elseif target == "esp" then STATE.espKey = chosenBind
 		elseif target == "aimNpc" then STATE.npcAimKey = chosenBind
