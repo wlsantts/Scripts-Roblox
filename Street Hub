@@ -1,12 +1,14 @@
 -- ============================================================================
--- STREET HUB - VERSÃO ATUALIZADA (v11)
+-- STREET HUB - VERSÃO ATUALIZADA (v12)
 -- Alterações aplicadas:
 -- 1. Mouse reconhecido nos seletores de tecla (MB1, MB2, MB3) sem conflito com clique.
 -- 2. Reset real de WalkSpeed / JumpPower / JumpHeight ao desativar Speed e Jump.
 -- 3. Feedback unificado: removido aviso duplicado (StarterGui:SetCore) no canto inferior direito;
 --    quando o feedback está OFF, nada aparece e o aviso ativo some na hora.
--- 4. Sistema de ESC corrigido (v11): nunca grava/exibe "Escape", sempre limpa para N/A (nil).
+-- 4. Sistema de ESC corrigido (v12): ao apertar Esc ou Escape na captura de tecla,
+--    limpa para N/A (nil), nunca grava "Escape" e exibe N/A corretamente.
 -- 5. Friend List na aba PvP atualizada com lista dinâmica dos jogadores do servidor atual.
+-- 6. Inicialização protegida para garantir que toda a interface e funções sempre apareçam.
 -- ============================================================================
 
 local Players = game:GetService("Players")
@@ -111,7 +113,7 @@ local function resetJumpToDefault()
 end
 
 -- ============================================================================
--- HELPERS DE BIND (SUPORTE A TECLADO E MOUSE)
+-- HELPERS DE BIND (SUPORTE A TECLADO, MOUSE E ESC -> N/A)
 -- ============================================================================
 local MOUSE_BINDS = {
 	[Enum.UserInputType.MouseButton1] = "MB1",
@@ -119,10 +121,29 @@ local MOUSE_BINDS = {
 	[Enum.UserInputType.MouseButton3] = "MB3"
 }
 
+local function isEscapeKeyCode(kc)
+	if not kc then return false end
+	if kc == Enum.KeyCode.Escape then return true end
+	local s = string.lower(tostring(kc.Name or kc))
+	return s == "escape" or s == "esc" or string.find(s, "escape", 1, true) ~= nil
+end
+
+local function isEscapeInput(inp)
+	if not inp then return false end
+	if isEscapeKeyCode(inp.KeyCode) then return true end
+	local rawName = tostring(inp.KeyCode and inp.KeyCode.Name or "")
+	if string.lower(rawName) == "escape" or string.lower(rawName) == "esc" then
+		return true
+	end
+	return false
+end
+
 local function getBindName(bindItem)
 	if not bindItem then return nil end
 	if typeof(bindItem) == "EnumItem" then
-		if bindItem == Enum.KeyCode.Escape then return nil end
+		if bindItem.EnumType == Enum.KeyCode and isEscapeKeyCode(bindItem) then
+			return nil
+		end
 		if bindItem.EnumType == Enum.UserInputType then
 			return MOUSE_BINDS[bindItem] or bindItem.Name
 		end
@@ -148,7 +169,7 @@ local function parseBindFromName(name)
 	if name == "MB2" or name == "MouseButton2" then return Enum.UserInputType.MouseButton2 end
 	if name == "MB3" or name == "MouseButton3" then return Enum.UserInputType.MouseButton3 end
 	local ok, kc = pcall(function() return Enum.KeyCode[name] end)
-	if ok and kc and kc ~= Enum.KeyCode.Escape then return kc end
+	if ok and kc and not isEscapeKeyCode(kc) then return kc end
 	local ok2, uit = pcall(function() return Enum.UserInputType[name] end)
 	if ok2 and uit and MOUSE_BINDS[uit] then return uit end
 	return nil
@@ -204,7 +225,7 @@ local STATE = {
 	showFovPvp = true,
 	aimKey = Enum.KeyCode.V,
 	espKey = Enum.KeyCode.X,
-	friendList = {}, -- [string(UserId)] = { Name = string, UserId = number }
+	friendList = {},
 
 	-- Farm NPC
 	espNpc = false,
@@ -349,7 +370,7 @@ local LANG = {
 		settingsSectionProfiles = "Perfis Salvos & Idioma",
 		settingsSectionTheme = "Aparência & Wallpaper",
 		vipLabel = "VIP", accountDaysPrefix = "Dias da conta: ",
-		guideTitle = "Guia Completo — Como Usar o Street Hub v11:",
+		guideTitle = "Guia Completo — Como Usar o Street Hub v12:",
 		guideText = "• Abrir / Fechar Hub: Pressione [RightShift] com animação suave.\n• Teclas, Mouse & ESC: Clique em qualquer botão de tecla e aperte teclado ou botão do mouse (MB1/MB2/MB3); apertar [ESC] limpa a tecla para [N/A].\n• Click TP Customizável: Escolha de 1 a 2 teclas/botões + Clique (ex.: Ctrl+Click ou F+S+Click) ou aperte [ESC] para deixar [N/A].\n• Speed / Jump / Inf Jump: Ao desativar Speed ou Jump, os valores voltam imediatamente ao padrão do jogo.\n• Staff Alert & Auto-Disconnect: 'Avisar Staff' envia aviso único (sem duplicata) quando staff entra; 'Desconectar Staff' vem OFF por padrão e desconecta ao detectar staff quando ligado.\n• Anti-Fling Otimizado: Protege contra fling sem travar o FPS.\n• Friend List no PvP: Escolha direto na lista de jogadores do servidor; amigos ficam em VERDE no ESP e são ignorados pelo Aimbot.\n• Visual FOV: Ligue ou desligue o círculo FOV pela switch em [PvP] e [Farm NPC].\n• Feedback & Limpeza: Controle o feedback em [Ajustes]. Ao clicar em [X], o hub faz limpeza total.",
 		creditsTitle = "Créditos Oficiais", contactDiscord = "Contato Discord: contaativa"
 	},
@@ -385,7 +406,7 @@ local LANG = {
 		settingsSectionProfiles = "Saved Profiles & Language",
 		settingsSectionTheme = "Appearance & Wallpaper",
 		vipLabel = "VIP", accountDaysPrefix = "Account days: ",
-		guideTitle = "Complete Guide — How to Use Street Hub v11:",
+		guideTitle = "Complete Guide — How to Use Street Hub v12:",
 		guideText = "• Open / Close Hub: Press [RightShift] with smooth animation.\n• Keys, Mouse & ESC: Click any keybind button and press a key or mouse button (MB1/MB2/MB3); pressing [ESC] clears it to [N/A].\n• Custom Click TP: Choose 1 to 2 keys/buttons + Click (e.g. Ctrl+Click or F+S+Click) or press [ESC] for [N/A].\n• Speed / Jump / Inf Jump: Disabling Speed or Jump immediately restores the game defaults.\n• Staff Alert & Auto-Disconnect: 'Staff Alert' sends a single notice (no duplicate); 'Staff Auto-DC' starts OFF.\n• Optimized Anti-Fling: Prevents fling physics without FPS drops.\n• PvP Friend List: Pick directly from the current server player list; friends show GREEN on ESP and are ignored by Aimbot.\n• Visual FOV: Toggle the FOV circle with the switch in both [PvP] and [NPC Farm].\n• Feedback & Cleanup: Toggle feedback in [Settings]. Clicking [X] runs full cleanup.",
 		creditsTitle = "Official Credits", contactDiscord = "Discord Contact: contaativa"
 	}
@@ -1095,7 +1116,7 @@ local TitleLbl = Instance.new("TextLabel")
 TitleLbl.Size = UDim2.new(0, 260, 1, 0)
 TitleLbl.Position = UDim2.new(0, 52, 0, 0)
 TitleLbl.BackgroundTransparency = 1
-TitleLbl.Text = "STREET HUB  v11"
+TitleLbl.Text = "STREET HUB  v12"
 TitleLbl.TextColor3 = THEME.AccentSoft
 TitleLbl.TextSize = 16
 TitleLbl.Font = Enum.Font.GothamBold
@@ -1206,7 +1227,7 @@ UI.Tabs = {
 	Help = makeNavTab(5, "ⓘ", "help"),
 }
 
--- Perfil na Sidebar (Usuário + Dias da Conta + VIP ON/OFF)
+-- Perfil na Sidebar
 local SideProfile = Instance.new("Frame")
 SideProfile.Size = UDim2.new(1, -16, 0, 162)
 SideProfile.Position = UDim2.new(0, 8, 1, -172)
@@ -1529,7 +1550,7 @@ sdHint.TextXAlignment = Enum.TextXAlignment.Left
 sdHint.ZIndex = 4
 sdHint.Parent = sdCard
 
--- Seção Inferior da Home: Lista de Jogadores + Ações + Card Selecionado
+-- Seção Inferior da Home
 UI.PlayersHeader = makeHeader(UI.Pages.Home, L("playersSection"), 310)
 UI.ActionsHeader = Instance.new("TextLabel")
 UI.ActionsHeader.Size = UDim2.new(0.4, 0, 0, 20)
@@ -1703,10 +1724,10 @@ local function setSelectedPlayer(plr)
 	end
 end
 
-local refreshFriendList
-local saveConfig
-local loadConfig
-local updateUI
+local refreshFriendList = function() end
+local saveConfig = function() end
+local loadConfig = function() end
+local updateUI = function() end
 
 local function refreshPlayers()
 	if isDestroying or not UI.PlayerScroll then return end
@@ -2197,7 +2218,7 @@ saveConfig = function()
 				if nm then table.insert(tpNames, nm) end
 			end
 			local payload = {
-				version = "v11",
+				version = "v12",
 				language = CFG.language,
 				feedbackEnabled = STATE.feedbackEnabled,
 				espColorIndex = CFG.espColorIndex,
@@ -2839,7 +2860,7 @@ G.StreetHub_JumpRequest = UserInputService.JumpRequest:Connect(function()
 end)
 
 -- ============================================================================
--- CONEXÕES DE EVENTOS & CAPTURA DE TECLAS/MOUSE + ESC (v11)
+-- CONEXÕES DE EVENTOS & CAPTURA DE TECLAS/MOUSE + ESC -> N/A (v12)
 -- ============================================================================
 for name, btn in pairs(UI.Tabs) do
 	btn.MouseButton1Click:Connect(function() switchTab(name) end)
@@ -3123,13 +3144,6 @@ local function areClickTpKeysHeld()
 	return true
 end
 
-local function isEscapeInput(inp)
-	if not inp then return false end
-	if inp.KeyCode == Enum.KeyCode.Escape then return true end
-	local kName = inp.KeyCode and string.lower(tostring(inp.KeyCode.Name)) or ""
-	return kName == "escape" or kName == "esc"
-end
-
 G.StreetHub_InputBegan = UserInputService.InputBegan:Connect(function(inp, gp)
 	if isDestroying then return end
 
@@ -3138,16 +3152,16 @@ G.StreetHub_InputBegan = UserInputService.InputBegan:Connect(function(inp, gp)
 			return
 		end
 
+		local isEsc = isEscapeInput(inp)
 		local isKeyboard = (inp.UserInputType == Enum.UserInputType.Keyboard)
 		local isMouseBtn = (MOUSE_BINDS[inp.UserInputType] ~= nil)
 
-		if not isKeyboard and not isMouseBtn and not isEscapeInput(inp) then
+		if not isEsc and not isKeyboard and not isMouseBtn then
 			return
 		end
 
 		local waitInfo = STATE.waitingForKey
 		local target = waitInfo.target
-		local isEsc = isEscapeInput(inp)
 
 		if target == "clicktp" then
 			if isEsc then
@@ -3166,31 +3180,33 @@ G.StreetHub_InputBegan = UserInputService.InputBegan:Connect(function(inp, gp)
 			end
 
 			local captured = isKeyboard and inp.KeyCode or inp.UserInputType
-			local already = false
-			for _, existing in ipairs(waitInfo.collected) do
-				if existing == captured then
-					already = true
-					break
+			if captured and not isEscapeKeyCode(captured) then
+				local already = false
+				for _, existing in ipairs(waitInfo.collected) do
+					if existing == captured then
+						already = true
+						break
+					end
 				end
-			end
-			if not already then
-				table.insert(waitInfo.collected, captured)
-			end
+				if not already then
+					table.insert(waitInfo.collected, captured)
+				end
 
-			if #waitInfo.collected >= 2 then
-				STATE.clickTpKeys = { waitInfo.collected[1], waitInfo.collected[2] }
-				STATE.waitingForKey = nil
-				updateUI(); saveConfig()
-				pushFeedback(formatClickTpKeys() .. " definido!", THEME.AccentSoft, 2.4)
-			else
-				UI.ClickTpCombBtn.Text = (getBindName(waitInfo.collected[1]) or "?") .. " + ? (ESC = só 1)"
-				pushFeedback("1ª: " .. (getBindName(waitInfo.collected[1]) or "?") .. " (aperte 2ª ou ESC p/ só 1)", THEME.AccentSoft, 2.6)
+				if #waitInfo.collected >= 2 then
+					STATE.clickTpKeys = { waitInfo.collected[1], waitInfo.collected[2] }
+					STATE.waitingForKey = nil
+					updateUI(); saveConfig()
+					pushFeedback(formatClickTpKeys() .. " definido!", THEME.AccentSoft, 2.4)
+				else
+					UI.ClickTpCombBtn.Text = (getBindName(waitInfo.collected[1]) or "?") .. " + ? (ESC = só 1)"
+					pushFeedback("1ª: " .. (getBindName(waitInfo.collected[1]) or "?") .. " (aperte 2ª ou ESC p/ só 1)", THEME.AccentSoft, 2.6)
+				end
 			end
 			return
 		end
 
 		local chosenBind = isEsc and nil or (isKeyboard and inp.KeyCode or inp.UserInputType)
-		if chosenBind == Enum.KeyCode.Escape then
+		if chosenBind and typeof(chosenBind) == "EnumItem" and chosenBind.EnumType == Enum.KeyCode and isEscapeKeyCode(chosenBind) then
 			chosenBind = nil
 			isEsc = true
 		end
@@ -3353,14 +3369,24 @@ UI.CloseBtn.MouseButton1Click:Connect(function()
 end)
 
 -- ============================================================================
--- INICIALIZAÇÃO
+-- INICIALIZAÇÃO PROTEGIDA (v12)
 -- ============================================================================
-loadConfig("config_1")
-updateUI()
-refreshFriendList()
-refreshPlayers()
-switchTab("Home")
-animateMenu(true)
+local okInit, errInit = pcall(function()
+	loadConfig("config_1")
+	updateUI()
+	refreshFriendList()
+	refreshPlayers()
+	switchTab("Home")
+	animateMenu(true)
+end)
+
+if not okInit then
+	warn("[STREET HUB v12] Erro na inicialização:", tostring(errInit))
+	if UI and UI.MainFrame then
+		UI.MainFrame.Visible = true
+		if UIScaleMain then UIScaleMain.Scale = 1 end
+	end
+end
 
 task.spawn(function()
 	task.wait(0.4)
