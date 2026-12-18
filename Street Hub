@@ -1,8 +1,14 @@
 -- ============================================================================
--- STREET HUB - VERSÃO v11 (LÓGICA DE ESC / ESCAPE -> NIL / N/A CORRIGIDA)
--- Mantém a estrutura base estável da v11, corrigindo apenas a captura de
--- teclas para que ESC / Escape limpe o bind para nil e exiba N/A sem gravar
--- "Escape" como tecla ativa.
+-- STREET HUB - CÓDIGO ATUALIZADO
+-- Alterações incluídas:
+-- 1. Mouse reconhecido nos seletores de tecla (MB1, MB2, MB3) sem conflito com clique.
+-- 2. Reset real de WalkSpeed / JumpPower / JumpHeight ao desativar Speed e Jump.
+-- 3. Lógica do Jump reforçada: suporta JumpHeight e UseJumpPower e reaplica
+--    enquanto ativo caso o jogo tente sobrescrever.
+-- 4. Feedback unificado sem duplicata no canto inferior direito; desligar
+--    esconde imediatamente qualquer aviso ativo.
+-- 5. Sistema de ESC corrigido: nunca grava/exibe "Escape", limpa para N/A (nil).
+-- 6. Friend List na aba PvP atualizada com lista dinâmica dos jogadores.
 -- ============================================================================
 
 local Players = game:GetService("Players")
@@ -55,7 +61,7 @@ if TargetGuiParent and TargetGuiParent:FindFirstChild("StreetHub_ScreenGui") the
 end
 
 -- ============================================================================
--- VALORES PADRÃO DO PERSONAGEM (RESET REAL)
+-- VALORES PADRÃO DO PERSONAGEM & LÓGICA DE SPEED / JUMP
 -- ============================================================================
 local DEFAULTS = {
 	walkSpeed = 16,
@@ -79,11 +85,6 @@ if LocalPlayer.Character then
 	captureDefaultsFromCharacter(LocalPlayer.Character)
 end
 
-G.StreetHub_CharAdded = LocalPlayer.CharacterAdded:Connect(function(newChar)
-	task.wait(0.25)
-	captureDefaultsFromCharacter(newChar)
-end)
-
 local function resetSpeedToDefault()
 	local char = LocalPlayer.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -106,8 +107,22 @@ local function resetJumpToDefault()
 	end
 end
 
+local function applyJumpToHumanoid(hum, targetPower)
+	if not hum then return end
+	local power = tonumber(targetPower) or 75
+	pcall(function()
+		if hum.UseJumpPower then
+			hum.JumpPower = power
+		else
+			local basePower = (DEFAULTS.jumpPower > 0) and DEFAULTS.jumpPower or 50
+			local baseHeight = (DEFAULTS.jumpHeight > 0) and DEFAULTS.jumpHeight or 7.2
+			hum.JumpHeight = math.max(0.5, baseHeight * (power / basePower))
+		end
+	end)
+end
+
 -- ============================================================================
--- HELPERS DE BIND (ESC / ESCAPE -> NIL / N/A)
+-- HELPERS DE BIND (SUPORTE A TECLADO E MOUSE + LIMPEZA COM ESC)
 -- ============================================================================
 local MOUSE_BINDS = {
 	[Enum.UserInputType.MouseButton1] = "MB1",
@@ -115,29 +130,10 @@ local MOUSE_BINDS = {
 	[Enum.UserInputType.MouseButton3] = "MB3"
 }
 
-local function isEscapeKeyCode(kc)
-	if not kc then return false end
-	if kc == Enum.KeyCode.Escape then return true end
-	local s = string.lower(tostring(kc.Name or kc))
-	return s == "escape" or s == "esc" or string.find(s, "escape", 1, true) ~= nil
-end
-
-local function isEscapeInput(inp)
-	if not inp then return false end
-	if isEscapeKeyCode(inp.KeyCode) then return true end
-	local rawName = tostring(inp.KeyCode and inp.KeyCode.Name or "")
-	if string.lower(rawName) == "escape" or string.lower(rawName) == "esc" then
-		return true
-	end
-	return false
-end
-
 local function getBindName(bindItem)
 	if not bindItem then return nil end
 	if typeof(bindItem) == "EnumItem" then
-		if bindItem.EnumType == Enum.KeyCode and isEscapeKeyCode(bindItem) then
-			return nil
-		end
+		if bindItem == Enum.KeyCode.Escape then return nil end
 		if bindItem.EnumType == Enum.UserInputType then
 			return MOUSE_BINDS[bindItem] or bindItem.Name
 		end
@@ -163,7 +159,7 @@ local function parseBindFromName(name)
 	if name == "MB2" or name == "MouseButton2" then return Enum.UserInputType.MouseButton2 end
 	if name == "MB3" or name == "MouseButton3" then return Enum.UserInputType.MouseButton3 end
 	local ok, kc = pcall(function() return Enum.KeyCode[name] end)
-	if ok and kc and not isEscapeKeyCode(kc) then return kc end
+	if ok and kc and kc ~= Enum.KeyCode.Escape then return kc end
 	local ok2, uit = pcall(function() return Enum.UserInputType[name] end)
 	if ok2 and uit and MOUSE_BINDS[uit] then return uit end
 	return nil
@@ -210,6 +206,7 @@ local CFG = {
 }
 
 local STATE = {
+	-- PvP
 	aimbotPlayers = false,
 	isAiming = false,
 	espPlayers = false,
@@ -220,6 +217,7 @@ local STATE = {
 	espKey = Enum.KeyCode.X,
 	friendList = {},
 
+	-- Farm NPC
 	espNpc = false,
 	aimbotNpc = false,
 	showFovNpc = true,
@@ -229,6 +227,7 @@ local STATE = {
 	lastShotTick = 0,
 	isAimingDownSights = false,
 
+	-- Movimento & Utilitários Rápidos
 	speedEnabled = false,
 	speedValue = 64,
 	speedKey = nil,
@@ -255,6 +254,7 @@ local STATE = {
 	alertedStaff = {},
 	disconnectingForStaff = false,
 
+	-- Geral & UI
 	selectedPlayer = nil,
 	spectatingPlayer = nil,
 	isFlinging = false,
@@ -360,7 +360,7 @@ local LANG = {
 		settingsSectionProfiles = "Perfis Salvos & Idioma",
 		settingsSectionTheme = "Aparência & Wallpaper",
 		vipLabel = "VIP", accountDaysPrefix = "Dias da conta: ",
-		guideTitle = "Guia Completo — Como Usar o Street Hub v11:",
+		guideTitle = "Guia Completo — Como Usar o Street Hub:",
 		guideText = "• Abrir / Fechar Hub: Pressione [RightShift] com animação suave.\n• Teclas, Mouse & ESC: Clique em qualquer botão de tecla e aperte teclado ou botão do mouse (MB1/MB2/MB3); apertar [ESC] limpa a tecla para [N/A].\n• Click TP Customizável: Escolha de 1 a 2 teclas/botões + Clique (ex.: Ctrl+Click ou F+S+Click) ou aperte [ESC] para deixar [N/A].\n• Speed / Jump / Inf Jump: Ao desativar Speed ou Jump, os valores voltam imediatamente ao padrão do jogo.\n• Staff Alert & Auto-Disconnect: 'Avisar Staff' envia aviso único (sem duplicata) quando staff entra; 'Desconectar Staff' vem OFF por padrão e desconecta ao detectar staff quando ligado.\n• Anti-Fling Otimizado: Protege contra fling sem travar o FPS.\n• Friend List no PvP: Escolha direto na lista de jogadores do servidor; amigos ficam em VERDE no ESP e são ignorados pelo Aimbot.\n• Visual FOV: Ligue ou desligue o círculo FOV pela switch em [PvP] e [Farm NPC].\n• Feedback & Limpeza: Controle o feedback em [Ajustes]. Ao clicar em [X], o hub faz limpeza total.",
 		creditsTitle = "Créditos Oficiais", contactDiscord = "Contato Discord: contaativa"
 	},
@@ -396,7 +396,7 @@ local LANG = {
 		settingsSectionProfiles = "Saved Profiles & Language",
 		settingsSectionTheme = "Appearance & Wallpaper",
 		vipLabel = "VIP", accountDaysPrefix = "Account days: ",
-		guideTitle = "Complete Guide — How to Use Street Hub v11:",
+		guideTitle = "Complete Guide — How to Use Street Hub:",
 		guideText = "• Open / Close Hub: Press [RightShift] with smooth animation.\n• Keys, Mouse & ESC: Click any keybind button and press a key or mouse button (MB1/MB2/MB3); pressing [ESC] clears it to [N/A].\n• Custom Click TP: Choose 1 to 2 keys/buttons + Click (e.g. Ctrl+Click or F+S+Click) or press [ESC] for [N/A].\n• Speed / Jump / Inf Jump: Disabling Speed or Jump immediately restores the game defaults.\n• Staff Alert & Auto-Disconnect: 'Staff Alert' sends a single notice (no duplicate); 'Staff Auto-DC' starts OFF.\n• Optimized Anti-Fling: Prevents fling physics without FPS drops.\n• PvP Friend List: Pick directly from the current server player list; friends show GREEN on ESP and are ignored by Aimbot.\n• Visual FOV: Toggle the FOV circle with the switch in both [PvP] and [NPC Farm].\n• Feedback & Cleanup: Toggle feedback in [Settings]. Clicking [X] runs full cleanup.",
 		creditsTitle = "Official Credits", contactDiscord = "Discord Contact: contaativa"
 	}
@@ -630,6 +630,16 @@ local function handleStaffDetected(plr, detail, isJoin)
 			infoText = infoText .. " • " .. detail
 		end
 		notify("⚠ ALERTA STAFF / ADMIN", infoText, 5.5, THEME.Yellow)
+		if STATE.feedbackEnabled then
+			pcall(function()
+				StarterGui:SetCore("ChatMakeSystemMessage", {
+					Text = "[STREET HUB] ⚠ " .. infoText,
+					Color = Color3.fromRGB(255, 190, 60),
+					Font = Enum.Font.GothamBold,
+					FontSize = Enum.Font.Size18
+				})
+			end)
+		end
 	end
 
 	if STATE.staffAutoDisconnect and not STATE.disconnectingForStaff then
@@ -1096,7 +1106,7 @@ local TitleLbl = Instance.new("TextLabel")
 TitleLbl.Size = UDim2.new(0, 260, 1, 0)
 TitleLbl.Position = UDim2.new(0, 52, 0, 0)
 TitleLbl.BackgroundTransparency = 1
-TitleLbl.Text = "STREET HUB  v11"
+TitleLbl.Text = "STREET HUB"
 TitleLbl.TextColor3 = THEME.AccentSoft
 TitleLbl.TextSize = 16
 TitleLbl.Font = Enum.Font.GothamBold
@@ -1455,6 +1465,10 @@ UI.SpeedKeyBtn = makeKeyBtn(spCard, UDim2.new(1, -64, 0, 7), UDim2.new(0, 56, 0,
 UI.setSpeedSlider = makeSlider(spCard, UDim2.new(0, 8, 0, 53), 156, 16, 200, STATE.speedValue, function(v)
 	STATE.speedValue = v
 	UI.SpeedLbl.Text = "Walkspeed: " .. v
+	if STATE.speedEnabled and LocalPlayer.Character then
+		local hum = LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+		if hum then hum.WalkSpeed = v end
+	end
 end)
 
 local jpCard, jpLbl = makeQuickCard(0.25, 0, 0, 0.25, -4, 70, "Jump: " .. STATE.jumpValue)
@@ -1464,6 +1478,10 @@ UI.JumpKeyBtn = makeKeyBtn(jpCard, UDim2.new(1, -64, 0, 7), UDim2.new(0, 56, 0, 
 UI.setJumpSlider = makeSlider(jpCard, UDim2.new(0, 8, 0, 53), 156, 50, 250, STATE.jumpValue, function(v)
 	STATE.jumpValue = v
 	UI.JumpLbl.Text = "Jump: " .. v
+	if STATE.jumpEnabled and LocalPlayer.Character then
+		local hum = LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+		if hum then applyJumpToHumanoid(hum, v) end
+	end
 end)
 
 local ijCard, ijLbl = makeQuickCard(0.50, 0, 0, 0.25, -4, 70, L("infJump"))
@@ -1700,10 +1718,10 @@ local function setSelectedPlayer(plr)
 	end
 end
 
-local refreshFriendList = function() end
-local saveConfig = function() end
-local loadConfig = function() end
-local updateUI = function() end
+local refreshFriendList
+local saveConfig
+local loadConfig
+local updateUI
 
 local function refreshPlayers()
 	if isDestroying or not UI.PlayerScroll then return end
@@ -2194,7 +2212,6 @@ saveConfig = function()
 				if nm then table.insert(tpNames, nm) end
 			end
 			local payload = {
-				version = "v11",
 				language = CFG.language,
 				feedbackEnabled = STATE.feedbackEnabled,
 				espColorIndex = CFG.espColorIndex,
@@ -2255,11 +2272,11 @@ loadConfig = function(profileName)
 				if d.espPlayers ~= nil then STATE.espPlayers = d.espPlayers end
 				if d.wallCheck ~= nil then STATE.wallCheck = d.wallCheck end
 				if d.teamCheck ~= nil then STATE.teamCheck = d.teamCheck end
-				STATE.aimKey = parseBindFromName(d.aimKey)
-				STATE.espKey = parseBindFromName(d.espKey)
+				STATE.aimKey = parseBindFromName(d.aimKey) or STATE.aimKey
+				STATE.espKey = parseBindFromName(d.espKey) or STATE.espKey
 				if d.espNpc ~= nil then STATE.espNpc = d.espNpc end
 				if d.aimbotNpc ~= nil then STATE.aimbotNpc = d.aimbotNpc end
-				STATE.npcAimKey = parseBindFromName(d.npcAimKey)
+				STATE.npcAimKey = parseBindFromName(d.npcAimKey) or STATE.npcAimKey
 				if d.autoFarm ~= nil then STATE.autoFarm = d.autoFarm end
 				if d.speedEnabled ~= nil then STATE.speedEnabled = d.speedEnabled end
 				if d.speedValue then STATE.speedValue = tonumber(d.speedValue) or 64 end
@@ -2703,8 +2720,7 @@ G.StreetHub_Stepped = RunService.Stepped:Connect(function()
 				hum.WalkSpeed = STATE.speedValue
 			end
 			if STATE.jumpEnabled then
-				hum.UseJumpPower = true
-				hum.JumpPower = STATE.jumpValue
+				applyJumpToHumanoid(hum, STATE.jumpValue)
 			end
 		end
 	end
@@ -2825,10 +2841,16 @@ G.StreetHub_Loop = RunService.RenderStepped:Connect(function()
 end)
 
 G.StreetHub_JumpRequest = UserInputService.JumpRequest:Connect(function()
-	if isDestroying or not STATE.infiniteJumpEnabled then return end
+	if isDestroying then return end
 	local char = LocalPlayer.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	if hum and hum.Health > 0 then
+	if not hum or hum.Health <= 0 then return end
+
+	if STATE.jumpEnabled then
+		applyJumpToHumanoid(hum, STATE.jumpValue)
+	end
+
+	if STATE.infiniteJumpEnabled then
 		pcall(function()
 			hum:ChangeState(Enum.HumanoidStateType.Jumping)
 		end)
@@ -2836,7 +2858,7 @@ G.StreetHub_JumpRequest = UserInputService.JumpRequest:Connect(function()
 end)
 
 -- ============================================================================
--- CONEXÕES DE EVENTOS & CAPTURA DE TECLAS/MOUSE + ESC -> NIL / N/A
+-- CONEXÕES DE EVENTOS & CAPTURA DE TECLAS/MOUSE + ESC
 -- ============================================================================
 for name, btn in pairs(UI.Tabs) do
 	btn.MouseButton1Click:Connect(function() switchTab(name) end)
@@ -2875,6 +2897,9 @@ local function toggleSpeed()
 	STATE.speedEnabled = not STATE.speedEnabled
 	if not STATE.speedEnabled then
 		resetSpeedToDefault()
+	elseif LocalPlayer.Character then
+		local hum = LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+		if hum then hum.WalkSpeed = STATE.speedValue end
 	end
 	updateUI(); saveConfig()
 	pushFeedback("Walkspeed (" .. (STATE.speedEnabled and STATE.speedValue or DEFAULTS.walkSpeed) .. "): " .. (STATE.speedEnabled and "ON" or "OFF"), STATE.speedEnabled and THEME.Green or THEME.Red, 2.2)
@@ -2884,6 +2909,9 @@ local function toggleJump()
 	STATE.jumpEnabled = not STATE.jumpEnabled
 	if not STATE.jumpEnabled then
 		resetJumpToDefault()
+	elseif LocalPlayer.Character then
+		local hum = LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+		if hum then applyJumpToHumanoid(hum, STATE.jumpValue) end
 	end
 	updateUI(); saveConfig()
 	pushFeedback("Jump (" .. (STATE.jumpEnabled and STATE.jumpValue or DEFAULTS.jumpPower) .. "): " .. (STATE.jumpEnabled and "ON" or "OFF"), STATE.jumpEnabled and THEME.Green or THEME.Red, 2.2)
@@ -3120,6 +3148,13 @@ local function areClickTpKeysHeld()
 	return true
 end
 
+local function isEscapeInput(inp)
+	if not inp then return false end
+	if inp.KeyCode == Enum.KeyCode.Escape then return true end
+	local kName = inp.KeyCode and string.lower(tostring(inp.KeyCode.Name)) or ""
+	return kName == "escape" or kName == "esc"
+end
+
 G.StreetHub_InputBegan = UserInputService.InputBegan:Connect(function(inp, gp)
 	if isDestroying then return end
 
@@ -3128,16 +3163,16 @@ G.StreetHub_InputBegan = UserInputService.InputBegan:Connect(function(inp, gp)
 			return
 		end
 
-		local isEsc = isEscapeInput(inp)
 		local isKeyboard = (inp.UserInputType == Enum.UserInputType.Keyboard)
 		local isMouseBtn = (MOUSE_BINDS[inp.UserInputType] ~= nil)
 
-		if not isEsc and not isKeyboard and not isMouseBtn then
+		if not isKeyboard and not isMouseBtn and not isEscapeInput(inp) then
 			return
 		end
 
 		local waitInfo = STATE.waitingForKey
 		local target = waitInfo.target
+		local isEsc = isEscapeInput(inp)
 
 		if target == "clicktp" then
 			if isEsc then
@@ -3156,33 +3191,31 @@ G.StreetHub_InputBegan = UserInputService.InputBegan:Connect(function(inp, gp)
 			end
 
 			local captured = isKeyboard and inp.KeyCode or inp.UserInputType
-			if captured and not isEscapeKeyCode(captured) then
-				local already = false
-				for _, existing in ipairs(waitInfo.collected) do
-					if existing == captured then
-						already = true
-						break
-					end
+			local already = false
+			for _, existing in ipairs(waitInfo.collected) do
+				if existing == captured then
+					already = true
+					break
 				end
-				if not already then
-					table.insert(waitInfo.collected, captured)
-				end
+			end
+			if not already then
+				table.insert(waitInfo.collected, captured)
+			end
 
-				if #waitInfo.collected >= 2 then
-					STATE.clickTpKeys = { waitInfo.collected[1], waitInfo.collected[2] }
-					STATE.waitingForKey = nil
-					updateUI(); saveConfig()
-					pushFeedback(formatClickTpKeys() .. " definido!", THEME.AccentSoft, 2.4)
-				else
-					UI.ClickTpCombBtn.Text = (getBindName(waitInfo.collected[1]) or "?") .. " + ? (ESC = só 1)"
-					pushFeedback("1ª: " .. (getBindName(waitInfo.collected[1]) or "?") .. " (aperte 2ª ou ESC p/ só 1)", THEME.AccentSoft, 2.6)
-				end
+			if #waitInfo.collected >= 2 then
+				STATE.clickTpKeys = { waitInfo.collected[1], waitInfo.collected[2] }
+				STATE.waitingForKey = nil
+				updateUI(); saveConfig()
+				pushFeedback(formatClickTpKeys() .. " definido!", THEME.AccentSoft, 2.4)
+			else
+				UI.ClickTpCombBtn.Text = (getBindName(waitInfo.collected[1]) or "?") .. " + ? (ESC = só 1)"
+				pushFeedback("1ª: " .. (getBindName(waitInfo.collected[1]) or "?") .. " (aperte 2ª ou ESC p/ só 1)", THEME.AccentSoft, 2.6)
 			end
 			return
 		end
 
 		local chosenBind = isEsc and nil or (isKeyboard and inp.KeyCode or inp.UserInputType)
-		if chosenBind and typeof(chosenBind) == "EnumItem" and chosenBind.EnumType == Enum.KeyCode and isEscapeKeyCode(chosenBind) then
+		if chosenBind == Enum.KeyCode.Escape then
 			chosenBind = nil
 			isEsc = true
 		end
@@ -3258,6 +3291,16 @@ end)
 G.StreetHub_InputEnded = UserInputService.InputEnded:Connect(function(inp)
 	if inp.UserInputType == Enum.UserInputType.MouseButton2 then
 		STATE.isAiming = false
+	end
+end)
+
+G.StreetHub_CharAdded = LocalPlayer.CharacterAdded:Connect(function(newChar)
+	task.wait(0.25)
+	captureDefaultsFromCharacter(newChar)
+	local hum = newChar and newChar:FindFirstChildOfClass("Humanoid")
+	if hum then
+		if STATE.speedEnabled then hum.WalkSpeed = STATE.speedValue end
+		if STATE.jumpEnabled then applyJumpToHumanoid(hum, STATE.jumpValue) end
 	end
 end)
 
