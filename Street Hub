@@ -1,10 +1,10 @@
 -- ============================================================================
--- STREET HUB - CÓDIGO ATUALIZADO
+-- STREET HUB - CÓDIGO COMPLETO ATUALIZADO
 -- Alterações incluídas:
 -- 1. Mouse reconhecido nos seletores de tecla (MB1, MB2, MB3) sem conflito com clique.
 -- 2. Reset real de WalkSpeed / JumpPower / JumpHeight ao desativar Speed e Jump.
--- 3. Lógica do Jump reforçada: suporta JumpHeight e UseJumpPower e reaplica
---    enquanto ativo caso o jogo tente sobrescrever.
+-- 3. Cálculo do Jump reforçado: suporta JumpHeight e UseJumpPower, escalona
+--    altura/impulso e reaplica enquanto ativo contra sobrescritas do jogo.
 -- 4. Feedback unificado sem duplicata no canto inferior direito; desligar
 --    esconde imediatamente qualquer aviso ativo.
 -- 5. Sistema de ESC corrigido: nunca grava/exibe "Escape", limpa para N/A (nil).
@@ -107,16 +107,34 @@ local function resetJumpToDefault()
 	end
 end
 
-local function applyJumpToHumanoid(hum, targetPower)
+local function applyJumpToHumanoid(hum, targetPower, isJumpingImpulse)
 	if not hum then return end
-	local power = tonumber(targetPower) or 75
+	local power = math.max(16, tonumber(targetPower) or 75)
+
 	pcall(function()
 		if hum.UseJumpPower then
 			hum.JumpPower = power
 		else
 			local basePower = (DEFAULTS.jumpPower > 0) and DEFAULTS.jumpPower or 50
 			local baseHeight = (DEFAULTS.jumpHeight > 0) and DEFAULTS.jumpHeight or 7.2
-			hum.JumpHeight = math.max(0.5, baseHeight * (power / basePower))
+			local ratio = power / basePower
+			local scaledHeight = baseHeight * (ratio ^ 1.35)
+			hum.JumpHeight = math.clamp(scaledHeight, 1, 250)
+		end
+
+		if isJumpingImpulse then
+			local root = hum.RootPart or (hum.Parent and hum.Parent:FindFirstChild("HumanoidRootPart"))
+			if root then
+				local ratio = math.clamp(power / 50, 1, 5)
+				local boostVel = math.clamp(50 * ratio, 50, 220)
+				if root.AssemblyLinearVelocity.Y < boostVel then
+					root.AssemblyLinearVelocity = Vector3.new(
+						root.AssemblyLinearVelocity.X,
+						boostVel,
+						root.AssemblyLinearVelocity.Z
+					)
+				end
+			end
 		end
 	end)
 end
@@ -1087,7 +1105,7 @@ TopLine.BackgroundColor3 = THEME.Stroke
 TopLine.BackgroundTransparency = 0.4
 TopLine.BorderSizePixel = 0
 TopLine.ZIndex = 2
-TopLine.Parent = TopBar
+TopBar.Parent = TopBar
 
 local LogoBadge = Instance.new("TextLabel")
 LogoBadge.Size = UDim2.new(0, 30, 0, 30)
@@ -1480,7 +1498,7 @@ UI.setJumpSlider = makeSlider(jpCard, UDim2.new(0, 8, 0, 53), 156, 50, 250, STAT
 	UI.JumpLbl.Text = "Jump: " .. v
 	if STATE.jumpEnabled and LocalPlayer.Character then
 		local hum = LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
-		if hum then applyJumpToHumanoid(hum, v) end
+		if hum then applyJumpToHumanoid(hum, v, false) end
 	end
 end)
 
@@ -2720,7 +2738,7 @@ G.StreetHub_Stepped = RunService.Stepped:Connect(function()
 				hum.WalkSpeed = STATE.speedValue
 			end
 			if STATE.jumpEnabled then
-				applyJumpToHumanoid(hum, STATE.jumpValue)
+				applyJumpToHumanoid(hum, STATE.jumpValue, false)
 			end
 		end
 	end
@@ -2847,7 +2865,7 @@ G.StreetHub_JumpRequest = UserInputService.JumpRequest:Connect(function()
 	if not hum or hum.Health <= 0 then return end
 
 	if STATE.jumpEnabled then
-		applyJumpToHumanoid(hum, STATE.jumpValue)
+		applyJumpToHumanoid(hum, STATE.jumpValue, true)
 	end
 
 	if STATE.infiniteJumpEnabled then
@@ -2911,7 +2929,7 @@ local function toggleJump()
 		resetJumpToDefault()
 	elseif LocalPlayer.Character then
 		local hum = LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
-		if hum then applyJumpToHumanoid(hum, STATE.jumpValue) end
+		if hum then applyJumpToHumanoid(hum, STATE.jumpValue, false) end
 	end
 	updateUI(); saveConfig()
 	pushFeedback("Jump (" .. (STATE.jumpEnabled and STATE.jumpValue or DEFAULTS.jumpPower) .. "): " .. (STATE.jumpEnabled and "ON" or "OFF"), STATE.jumpEnabled and THEME.Green or THEME.Red, 2.2)
@@ -3300,7 +3318,7 @@ G.StreetHub_CharAdded = LocalPlayer.CharacterAdded:Connect(function(newChar)
 	local hum = newChar and newChar:FindFirstChildOfClass("Humanoid")
 	if hum then
 		if STATE.speedEnabled then hum.WalkSpeed = STATE.speedValue end
-		if STATE.jumpEnabled then applyJumpToHumanoid(hum, STATE.jumpValue) end
+		if STATE.jumpEnabled then applyJumpToHumanoid(hum, STATE.jumpValue, false) end
 	end
 end)
 
