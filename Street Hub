@@ -1,14 +1,8 @@
 -- ============================================================================
--- STREET HUB - VERSÃO ATUALIZADA (v13)
--- Alterações aplicadas:
--- 1. Corrigido erro de parent na hierarquia da UI (sem auto-parenting).
--- 2. Mouse reconhecido nos seletores de tecla (MB1, MB2, MB3) sem conflito com clique.
--- 3. Reset real de WalkSpeed / JumpPower / JumpHeight ao desativar Speed e Jump.
--- 4. Feedback unificado: removido aviso duplicado (StarterGui:SetCore) no canto inferior direito;
---    quando o feedback está OFF, nada aparece e o aviso ativo some na hora.
--- 5. Sistema de ESC corrigido (v13): ao apertar Esc ou Escape na captura de tecla,
---    limpa para N/A (nil), nunca grava "Escape" e exibe N/A corretamente.
--- 6. Friend List na aba PvP atualizada com lista dinâmica dos jogadores do servidor atual.
+-- STREET HUB - VERSÃO v11 (LÓGICA DE ESC / ESCAPE -> NIL / N/A CORRIGIDA)
+-- Mantém a estrutura base estável da v11, corrigindo apenas a captura de
+-- teclas para que ESC / Escape limpe o bind para nil e exiba N/A sem gravar
+-- "Escape" como tecla ativa.
 -- ============================================================================
 
 local Players = game:GetService("Players")
@@ -61,7 +55,7 @@ if TargetGuiParent and TargetGuiParent:FindFirstChild("StreetHub_ScreenGui") the
 end
 
 -- ============================================================================
--- VALORES PADRÃO DO PERSONAGEM (SALVOS PARA RESET REAL)
+-- VALORES PADRÃO DO PERSONAGEM (RESET REAL)
 -- ============================================================================
 local DEFAULTS = {
 	walkSpeed = 16,
@@ -113,7 +107,7 @@ local function resetJumpToDefault()
 end
 
 -- ============================================================================
--- HELPERS DE BIND (SUPORTE A TECLADO, MOUSE E ESC -> N/A)
+-- HELPERS DE BIND (ESC / ESCAPE -> NIL / N/A)
 -- ============================================================================
 local MOUSE_BINDS = {
 	[Enum.UserInputType.MouseButton1] = "MB1",
@@ -216,7 +210,6 @@ local CFG = {
 }
 
 local STATE = {
-	-- PvP
 	aimbotPlayers = false,
 	isAiming = false,
 	espPlayers = false,
@@ -227,7 +220,6 @@ local STATE = {
 	espKey = Enum.KeyCode.X,
 	friendList = {},
 
-	-- Farm NPC
 	espNpc = false,
 	aimbotNpc = false,
 	showFovNpc = true,
@@ -237,7 +229,6 @@ local STATE = {
 	lastShotTick = 0,
 	isAimingDownSights = false,
 
-	-- Movimento & Utilitários Rápidos
 	speedEnabled = false,
 	speedValue = 64,
 	speedKey = nil,
@@ -264,7 +255,6 @@ local STATE = {
 	alertedStaff = {},
 	disconnectingForStaff = false,
 
-	-- Geral & UI
 	selectedPlayer = nil,
 	spectatingPlayer = nil,
 	isFlinging = false,
@@ -370,7 +360,7 @@ local LANG = {
 		settingsSectionProfiles = "Perfis Salvos & Idioma",
 		settingsSectionTheme = "Aparência & Wallpaper",
 		vipLabel = "VIP", accountDaysPrefix = "Dias da conta: ",
-		guideTitle = "Guia Completo — Como Usar o Street Hub v13:",
+		guideTitle = "Guia Completo — Como Usar o Street Hub v11:",
 		guideText = "• Abrir / Fechar Hub: Pressione [RightShift] com animação suave.\n• Teclas, Mouse & ESC: Clique em qualquer botão de tecla e aperte teclado ou botão do mouse (MB1/MB2/MB3); apertar [ESC] limpa a tecla para [N/A].\n• Click TP Customizável: Escolha de 1 a 2 teclas/botões + Clique (ex.: Ctrl+Click ou F+S+Click) ou aperte [ESC] para deixar [N/A].\n• Speed / Jump / Inf Jump: Ao desativar Speed ou Jump, os valores voltam imediatamente ao padrão do jogo.\n• Staff Alert & Auto-Disconnect: 'Avisar Staff' envia aviso único (sem duplicata) quando staff entra; 'Desconectar Staff' vem OFF por padrão e desconecta ao detectar staff quando ligado.\n• Anti-Fling Otimizado: Protege contra fling sem travar o FPS.\n• Friend List no PvP: Escolha direto na lista de jogadores do servidor; amigos ficam em VERDE no ESP e são ignorados pelo Aimbot.\n• Visual FOV: Ligue ou desligue o círculo FOV pela switch em [PvP] e [Farm NPC].\n• Feedback & Limpeza: Controle o feedback em [Ajustes]. Ao clicar em [X], o hub faz limpeza total.",
 		creditsTitle = "Créditos Oficiais", contactDiscord = "Contato Discord: contaativa"
 	},
@@ -406,7 +396,7 @@ local LANG = {
 		settingsSectionProfiles = "Saved Profiles & Language",
 		settingsSectionTheme = "Appearance & Wallpaper",
 		vipLabel = "VIP", accountDaysPrefix = "Account days: ",
-		guideTitle = "Complete Guide — How to Use Street Hub v13:",
+		guideTitle = "Complete Guide — How to Use Street Hub v11:",
 		guideText = "• Open / Close Hub: Press [RightShift] with smooth animation.\n• Keys, Mouse & ESC: Click any keybind button and press a key or mouse button (MB1/MB2/MB3); pressing [ESC] clears it to [N/A].\n• Custom Click TP: Choose 1 to 2 keys/buttons + Click (e.g. Ctrl+Click or F+S+Click) or press [ESC] for [N/A].\n• Speed / Jump / Inf Jump: Disabling Speed or Jump immediately restores the game defaults.\n• Staff Alert & Auto-Disconnect: 'Staff Alert' sends a single notice (no duplicate); 'Staff Auto-DC' starts OFF.\n• Optimized Anti-Fling: Prevents fling physics without FPS drops.\n• PvP Friend List: Pick directly from the current server player list; friends show GREEN on ESP and are ignored by Aimbot.\n• Visual FOV: Toggle the FOV circle with the switch in both [PvP] and [NPC Farm].\n• Feedback & Cleanup: Toggle feedback in [Settings]. Clicking [X] runs full cleanup.",
 		creditsTitle = "Official Credits", contactDiscord = "Discord Contact: contaativa"
 	}
@@ -445,7 +435,7 @@ local function formatClickTpKeys()
 end
 
 -- ============================================================================
--- FEEDBACK ÚNICO NA TELA (SEM DUPLICATA DO STARTERGUI NO CANTO DIREITO)
+-- FEEDBACK ÚNICO NA TELA
 -- ============================================================================
 local feedbackToken = 0
 local activeFeedbackTween = nil
@@ -640,16 +630,6 @@ local function handleStaffDetected(plr, detail, isJoin)
 			infoText = infoText .. " • " .. detail
 		end
 		notify("⚠ ALERTA STAFF / ADMIN", infoText, 5.5, THEME.Yellow)
-		if STATE.feedbackEnabled then
-			pcall(function()
-				StarterGui:SetCore("ChatMakeSystemMessage", {
-					Text = "[STREET HUB] ⚠ " .. infoText,
-					Color = Color3.fromRGB(255, 190, 60),
-					Font = Enum.Font.GothamBold,
-					FontSize = Enum.Font.Size18
-				})
-			end)
-		end
 	end
 
 	if STATE.staffAutoDisconnect and not STATE.disconnectingForStaff then
@@ -801,28 +781,26 @@ G.StreetHub_Idled = LocalPlayer.Idled:Connect(function()
 end)
 
 -- ============================================================================
--- UI HELPERS (SEM AUTO-PARENTING)
+-- UI HELPERS
 -- ============================================================================
-local function corner(targetGui, r)
-	if not targetGui then return nil end
+local function corner(parent, r)
 	local c = Instance.new("UICorner")
 	c.CornerRadius = UDim.new(0, r or 12)
-	c.Parent = targetGui
+	c.Parent = parent
 	return c
 end
 
-local function stroke(targetGui, col, th, tr)
-	if not targetGui then return nil end
+local function stroke(parent, col, th, tr)
 	local s = Instance.new("UIStroke")
 	s.Color = col or THEME.Stroke
 	s.Thickness = th or 1
 	s.Transparency = tr or 0.3
 	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	s.Parent = targetGui
+	s.Parent = parent
 	return s
 end
 
-local function makeButton(parentContainer, pos, size, text, col, accentBorder)
+local function makeButton(parent, pos, size, text, col, accentBorder)
 	local btn = Instance.new("TextButton")
 	btn.Size = size
 	btn.Position = pos
@@ -833,7 +811,7 @@ local function makeButton(parentContainer, pos, size, text, col, accentBorder)
 	btn.TextSize = 12
 	btn.AutoButtonColor = false
 	btn.ZIndex = 3
-	btn.Parent = parentContainer
+	btn.Parent = parent
 	corner(btn, 11)
 	local bStroke = stroke(btn, accentBorder and THEME.Accent or THEME.Stroke, 1.1, accentBorder and 0.2 or 0.32)
 
@@ -874,7 +852,7 @@ local function makeButton(parentContainer, pos, size, text, col, accentBorder)
 	return btn
 end
 
-local function makeInputRow(parentContainer, pos, defaultVal, labelText)
+local function makeInputRow(parent, pos, defaultVal, labelText)
 	local lbl = Instance.new("TextLabel")
 	lbl.Size = UDim2.new(0.62, 0, 0, 28)
 	lbl.Position = pos
@@ -885,7 +863,7 @@ local function makeInputRow(parentContainer, pos, defaultVal, labelText)
 	lbl.TextSize = 12
 	lbl.TextXAlignment = Enum.TextXAlignment.Left
 	lbl.ZIndex = 3
-	lbl.Parent = parentContainer
+	lbl.Parent = parent
 
 	local box = Instance.new("TextBox")
 	box.Size = UDim2.new(0, 92, 0, 28)
@@ -896,7 +874,7 @@ local function makeInputRow(parentContainer, pos, defaultVal, labelText)
 	box.Font = Enum.Font.GothamBold
 	box.TextSize = 12
 	box.ZIndex = 3
-	box.Parent = parentContainer
+	box.Parent = parent
 	corner(box, 10)
 	local boxStroke = stroke(box, THEME.Stroke, 1.1, 0.25)
 
@@ -910,7 +888,7 @@ local function makeInputRow(parentContainer, pos, defaultVal, labelText)
 	return box, lbl
 end
 
-local function makeToggle(parentContainer, pos, initState)
+local function makeToggle(parent, pos, initState)
 	local bg = Instance.new("TextButton")
 	bg.Size = UDim2.new(0, 40, 0, 22)
 	bg.Position = pos
@@ -918,7 +896,7 @@ local function makeToggle(parentContainer, pos, initState)
 	bg.Text = ""
 	bg.AutoButtonColor = false
 	bg.ZIndex = 4
-	bg.Parent = parentContainer
+	bg.Parent = parent
 	corner(bg, 99)
 	local tStroke = stroke(bg, initState and THEME.AccentSoft or THEME.Stroke, 1.15, initState and 0.18 or 0.42)
 
@@ -966,14 +944,14 @@ local function makeToggle(parentContainer, pos, initState)
 	return bg, applySwitchState
 end
 
-local function makeSlider(parentContainer, pos, width, minV, maxV, defV, onChange)
+local function makeSlider(parent, pos, width, minV, maxV, defV, onChange)
 	local track = Instance.new("Frame")
 	track.Size = UDim2.new(0, width, 0, 5)
 	track.Position = pos
 	track.BackgroundColor3 = THEME.ToggleOff
 	track.BorderSizePixel = 0
 	track.ZIndex = 4
-	track.Parent = parentContainer
+	track.Parent = parent
 	corner(track, 99)
 
 	local initRel = math.clamp((defV - minV) / (maxV - minV), 0, 1)
@@ -1085,7 +1063,6 @@ UI.BackgroundImg.Parent = UI.MainFrame
 corner(UI.BackgroundImg, 20)
 
 local TopBar = Instance.new("Frame")
-TopBar.Name = "TopBar"
 TopBar.Size = UDim2.new(1, 0, 0, 46)
 TopBar.BackgroundColor3 = THEME.Sidebar
 TopBar.BackgroundTransparency = 0.08
@@ -1094,7 +1071,6 @@ TopBar.ZIndex = 2
 TopBar.Parent = UI.MainFrame
 
 local TopLine = Instance.new("Frame")
-TopLine.Name = "TopDivider"
 TopLine.Size = UDim2.new(1, 0, 0, 1)
 TopLine.Position = UDim2.new(0, 0, 1, -1)
 TopLine.BackgroundColor3 = THEME.Stroke
@@ -1120,7 +1096,7 @@ local TitleLbl = Instance.new("TextLabel")
 TitleLbl.Size = UDim2.new(0, 260, 1, 0)
 TitleLbl.Position = UDim2.new(0, 52, 0, 0)
 TitleLbl.BackgroundTransparency = 1
-TitleLbl.Text = "STREET HUB  v13"
+TitleLbl.Text = "STREET HUB  v11"
 TitleLbl.TextColor3 = THEME.AccentSoft
 TitleLbl.TextSize = 16
 TitleLbl.Font = Enum.Font.GothamBold
@@ -1153,9 +1129,7 @@ UI.CloseBtn.ZIndex = 3
 UI.CloseBtn.Parent = TopBar
 corner(UI.CloseBtn, 10)
 
--- Sidebar
 local Sidebar = Instance.new("Frame")
-Sidebar.Name = "Sidebar"
 Sidebar.Size = UDim2.new(0, 174, 1, -46)
 Sidebar.Position = UDim2.new(0, 0, 0, 46)
 Sidebar.BackgroundColor3 = THEME.Sidebar
@@ -1165,7 +1139,6 @@ Sidebar.ZIndex = 2
 Sidebar.Parent = UI.MainFrame
 
 local SideLine = Instance.new("Frame")
-SideLine.Name = "SideDivider"
 SideLine.Size = UDim2.new(0, 1, 1, 0)
 SideLine.Position = UDim2.new(1, -1, 0, 0)
 SideLine.BackgroundColor3 = THEME.Stroke
@@ -1175,7 +1148,6 @@ SideLine.ZIndex = 2
 SideLine.Parent = Sidebar
 
 local NavList = Instance.new("Frame")
-NavList.Name = "NavList"
 NavList.Size = UDim2.new(1, -16, 0, 224)
 NavList.Position = UDim2.new(0, 8, 0, 12)
 NavList.BackgroundTransparency = 1
@@ -1234,9 +1206,7 @@ UI.Tabs = {
 	Help = makeNavTab(5, "ⓘ", "help"),
 }
 
--- Perfil na Sidebar
 local SideProfile = Instance.new("Frame")
-SideProfile.Name = "SideProfile"
 SideProfile.Size = UDim2.new(1, -16, 0, 162)
 SideProfile.Position = UDim2.new(0, 8, 1, -172)
 SideProfile.BackgroundColor3 = THEME.CardAlt
@@ -1319,18 +1289,15 @@ UI.SideVipBadge.Parent = SideProfile
 corner(UI.SideVipBadge, 8)
 UI.SideVipStroke = stroke(UI.SideVipBadge, STATE.vipActive and THEME.Green or THEME.Stroke, 1, 0.35)
 
--- ContentArea
 local ContentArea = Instance.new("Frame")
-ContentArea.Name = "ContentArea"
 ContentArea.Size = UDim2.new(1, -174, 1, -46)
 ContentArea.Position = UDim2.new(0, 174, 0, 46)
 ContentArea.BackgroundTransparency = 1
 ContentArea.ZIndex = 2
 ContentArea.Parent = UI.MainFrame
 
-local function makePage(pageName, canvasH)
+local function makePage(canvasH)
 	local sf = Instance.new("ScrollingFrame")
-	sf.Name = pageName .. "Page"
 	sf.Size = UDim2.new(1, -20, 1, -16)
 	sf.Position = UDim2.new(0, 10, 0, 8)
 	sf.BackgroundTransparency = 1
@@ -1345,15 +1312,15 @@ local function makePage(pageName, canvasH)
 end
 
 UI.Pages = {
-	Home = makePage("Home", 495),
-	PvP = makePage("PvP", 575),
-	Farm = makePage("Farm", 320),
-	Settings = makePage("Settings", 420),
-	Help = makePage("Help", 460),
+	Home = makePage(495),
+	PvP = makePage(575),
+	Farm = makePage(320),
+	Settings = makePage(420),
+	Help = makePage(460),
 }
 UI.Pages.Home.Visible = true
 
-local function makeHeader(parentContainer, text, posY)
+local function makeHeader(parent, text, posY)
 	local l = Instance.new("TextLabel")
 	l.Size = UDim2.new(1, -4, 0, 20)
 	l.Position = UDim2.new(0, 2, 0, posY)
@@ -1364,7 +1331,7 @@ local function makeHeader(parentContainer, text, posY)
 	l.TextSize = 13
 	l.TextXAlignment = Enum.TextXAlignment.Left
 	l.ZIndex = 3
-	l.Parent = parentContainer
+	l.Parent = parent
 	return l
 end
 
@@ -1434,7 +1401,6 @@ UI.StatusTitle, UI.StatusVal, UI.StatusBadge = makeInfoCard(0.5, 4, 77, 0.5, -4,
 UI.QuickHeader = makeHeader(UI.Pages.Home, L("quickSection"), 132)
 
 local QuickGrid = Instance.new("Frame")
-QuickGrid.Name = "QuickGrid"
 QuickGrid.Size = UDim2.new(1, 0, 0, 146)
 QuickGrid.Position = UDim2.new(0, 0, 0, 156)
 QuickGrid.BackgroundTransparency = 1
@@ -1465,7 +1431,7 @@ local function makeQuickCard(xS, xO, yP, wS, wO, hP, titleStr)
 	return c, l
 end
 
-local function makeKeyBtn(parentContainer, pos, size, txt)
+local function makeKeyBtn(parent, pos, size, txt)
 	local b = Instance.new("TextButton")
 	b.Size = size
 	b.Position = pos
@@ -1476,7 +1442,7 @@ local function makeKeyBtn(parentContainer, pos, size, txt)
 	b.TextSize = 9
 	b.TextTruncate = Enum.TextTruncate.AtEnd
 	b.ZIndex = 4
-	b.Parent = parentContainer
+	b.Parent = parent
 	corner(b, 8)
 	stroke(b, THEME.Stroke, 1, 0.25)
 	return b
@@ -1561,7 +1527,6 @@ sdHint.TextXAlignment = Enum.TextXAlignment.Left
 sdHint.ZIndex = 4
 sdHint.Parent = sdCard
 
--- Seção Inferior da Home
 UI.PlayersHeader = makeHeader(UI.Pages.Home, L("playersSection"), 310)
 UI.ActionsHeader = Instance.new("TextLabel")
 UI.ActionsHeader.Size = UDim2.new(0.4, 0, 0, 20)
@@ -1576,7 +1541,6 @@ UI.ActionsHeader.ZIndex = 3
 UI.ActionsHeader.Parent = UI.Pages.Home
 
 local PlayersPanel = Instance.new("Frame")
-PlayersPanel.Name = "PlayersPanel"
 PlayersPanel.Size = UDim2.new(0.35, -4, 0, 156)
 PlayersPanel.Position = UDim2.new(0, 0, 0, 332)
 PlayersPanel.BackgroundColor3 = THEME.Card
@@ -1630,7 +1594,6 @@ pLayout.SortOrder = Enum.SortOrder.LayoutOrder
 pLayout.Parent = UI.PlayerScroll
 
 local ActionsPanel = Instance.new("Frame")
-ActionsPanel.Name = "ActionsPanel"
 ActionsPanel.Size = UDim2.new(0.41, -4, 0, 156)
 ActionsPanel.Position = UDim2.new(0.35, 4, 0, 332)
 ActionsPanel.BackgroundTransparency = 1
@@ -1644,7 +1607,6 @@ UI.FlingBtn = makeButton(ActionsPanel, UDim2.new(0.52, 0, 0, 40), UDim2.new(0.48
 UI.FlingAllBtn = makeButton(ActionsPanel, UDim2.new(0, 0, 0, 80), UDim2.new(1, 0, 0, 34), L("flingAll"), THEME.Red, true)
 
 local SelCard = Instance.new("Frame")
-SelCard.Name = "SelectedPlayerCard"
 SelCard.Size = UDim2.new(0.24, -4, 0, 156)
 SelCard.Position = UDim2.new(0.76, 4, 0, 332)
 SelCard.BackgroundColor3 = THEME.Card
@@ -1791,7 +1753,7 @@ local function refreshPlayers()
 end
 
 -- ============================================================================
--- ABA PVP (FRIEND LIST DIRETO DA LISTA DE JOGADORES DO SERVIDOR)
+-- ABA PVP
 -- ============================================================================
 UI.AimStatusBtn = makeButton(UI.Pages.PvP, UDim2.new(0, 0, 0, 6), UDim2.new(0.49, 0, 0, 34), "Aimbot Player: OFF", THEME.Red)
 UI.AimKeyBtn = makeButton(UI.Pages.PvP, UDim2.new(0.51, 0, 0, 6), UDim2.new(0.49, 0, 0, 34), "Tecla Aimbot: [ V ]", THEME.AccentSoft)
@@ -1802,7 +1764,6 @@ UI.TeamCheckBtn = makeButton(UI.Pages.PvP, UDim2.new(0.51, 0, 0, 86), UDim2.new(
 UI.EspColorBtn = makeButton(UI.Pages.PvP, UDim2.new(0, 0, 0, 126), UDim2.new(1, 0, 0, 34), "Cor ESP: Vermelho", getEnemyEspColor(), true)
 
 UI.PvpFovCard = Instance.new("Frame")
-UI.PvpFovCard.Name = "PvpFovCard"
 UI.PvpFovCard.Size = UDim2.new(1, 0, 0, 36)
 UI.PvpFovCard.Position = UDim2.new(0, 0, 0, 166)
 UI.PvpFovCard.BackgroundColor3 = THEME.Card
@@ -1832,7 +1793,6 @@ UI.EspDistBox, UI.EspDistLbl = makeInputRow(UI.Pages.PvP, UDim2.new(0, 0, 0, 278
 UI.FriendHeader = makeHeader(UI.Pages.PvP, L("friendListSection"), 316)
 
 local FriendPanel = Instance.new("Frame")
-FriendPanel.Name = "FriendPanel"
 FriendPanel.Size = UDim2.new(1, 0, 0, 224)
 FriendPanel.Position = UDim2.new(0, 0, 0, 340)
 FriendPanel.BackgroundColor3 = THEME.Card
@@ -1866,7 +1826,6 @@ UI.PvpAddedTitle.ZIndex = 4
 UI.PvpAddedTitle.Parent = FriendPanel
 
 local fpDivider = Instance.new("Frame")
-fpDivider.Name = "FriendPanelDivider"
 fpDivider.Size = UDim2.new(0, 1, 1, -18)
 fpDivider.Position = UDim2.new(0.5, 0, 0, 9)
 fpDivider.BackgroundColor3 = THEME.Stroke
@@ -1876,7 +1835,6 @@ fpDivider.ZIndex = 4
 fpDivider.Parent = FriendPanel
 
 UI.PvpServerScroll = Instance.new("ScrollingFrame")
-UI.PvpServerScroll.Name = "PvpServerScroll"
 UI.PvpServerScroll.Size = UDim2.new(0.5, -14, 1, -34)
 UI.PvpServerScroll.Position = UDim2.new(0, 8, 0, 26)
 UI.PvpServerScroll.BackgroundTransparency = 1
@@ -1893,7 +1851,6 @@ psLayout.SortOrder = Enum.SortOrder.LayoutOrder
 psLayout.Parent = UI.PvpServerScroll
 
 UI.FriendScroll = Instance.new("ScrollingFrame")
-UI.FriendScroll.Name = "FriendScroll"
 UI.FriendScroll.Size = UDim2.new(0.5, -14, 1, -34)
 UI.FriendScroll.Position = UDim2.new(0.5, 6, 0, 26)
 UI.FriendScroll.BackgroundTransparency = 1
@@ -2026,7 +1983,6 @@ UI.AimNpcKeyBtn = makeButton(UI.Pages.Farm, UDim2.new(0, 0, 0, 48), UDim2.new(0.
 UI.AutoFarmBtn = makeButton(UI.Pages.Farm, UDim2.new(0.51, 0, 0, 48), UDim2.new(0.49, 0, 0, 34), "Auto Farm: OFF", THEME.Red)
 
 UI.NpcFovCard = Instance.new("Frame")
-UI.NpcFovCard.Name = "NpcFovCard"
 UI.NpcFovCard.Size = UDim2.new(1, 0, 0, 36)
 UI.NpcFovCard.Position = UDim2.new(0, 0, 0, 90)
 UI.NpcFovCard.BackgroundColor3 = THEME.Card
@@ -2058,7 +2014,6 @@ UI.NpcDistBox, UI.NpcDistLbl = makeInputRow(UI.Pages.Farm, UDim2.new(0, 0, 0, 17
 UI.SettingsPerfHeader = makeHeader(UI.Pages.Settings, L("settingsSectionPerf"), 4)
 
 UI.FeedbackCard = Instance.new("Frame")
-UI.FeedbackCard.Name = "FeedbackCard"
 UI.FeedbackCard.Size = UDim2.new(1, 0, 0, 56)
 UI.FeedbackCard.Position = UDim2.new(0, 0, 0, 28)
 UI.FeedbackCard.BackgroundColor3 = THEME.Card
@@ -2068,7 +2023,6 @@ corner(UI.FeedbackCard, 13)
 stroke(UI.FeedbackCard, THEME.Accent, 1.1, 0.35)
 
 local fbAccentBar = Instance.new("Frame")
-fbAccentBar.Name = "FeedbackAccentBar"
 fbAccentBar.Size = UDim2.new(0, 4, 1, -16)
 fbAccentBar.Position = UDim2.new(0, 8, 0, 8)
 fbAccentBar.BackgroundColor3 = THEME.AccentSoft
@@ -2107,7 +2061,6 @@ UI.FeedbackToggle, UI.setFeedbackToggle = makeToggle(UI.FeedbackCard, UDim2.new(
 UI.SettingsProfilesHeader = makeHeader(UI.Pages.Settings, L("settingsSectionProfiles"), 96)
 
 UI.ProfilesCard = Instance.new("Frame")
-UI.ProfilesCard.Name = "ProfilesCard"
 UI.ProfilesCard.Size = UDim2.new(1, 0, 0, 114)
 UI.ProfilesCard.Position = UDim2.new(0, 0, 0, 120)
 UI.ProfilesCard.BackgroundColor3 = THEME.Card
@@ -2135,7 +2088,6 @@ UI.SaveProfileBtn = makeButton(UI.ProfilesCard, UDim2.new(0, 12, 0, 68), UDim2.n
 UI.LoadProfileBtn = makeButton(UI.ProfilesCard, UDim2.new(0.22, 18, 0, 68), UDim2.new(0.22, 0, 0, 32), L("loadProfile"), THEME.Yellow)
 
 local profDivider = Instance.new("Frame")
-profDivider.Name = "ProfilesDivider"
 profDivider.Size = UDim2.new(0, 1, 1, -20)
 profDivider.Position = UDim2.new(0.5, 0, 0, 10)
 profDivider.BackgroundColor3 = THEME.Stroke
@@ -2242,7 +2194,7 @@ saveConfig = function()
 				if nm then table.insert(tpNames, nm) end
 			end
 			local payload = {
-				version = "v13",
+				version = "v11",
 				language = CFG.language,
 				feedbackEnabled = STATE.feedbackEnabled,
 				espColorIndex = CFG.espColorIndex,
@@ -2303,11 +2255,11 @@ loadConfig = function(profileName)
 				if d.espPlayers ~= nil then STATE.espPlayers = d.espPlayers end
 				if d.wallCheck ~= nil then STATE.wallCheck = d.wallCheck end
 				if d.teamCheck ~= nil then STATE.teamCheck = d.teamCheck end
-				STATE.aimKey = parseBindFromName(d.aimKey) or STATE.aimKey
-				STATE.espKey = parseBindFromName(d.espKey) or STATE.espKey
+				STATE.aimKey = parseBindFromName(d.aimKey)
+				STATE.espKey = parseBindFromName(d.espKey)
 				if d.espNpc ~= nil then STATE.espNpc = d.espNpc end
 				if d.aimbotNpc ~= nil then STATE.aimbotNpc = d.aimbotNpc end
-				STATE.npcAimKey = parseBindFromName(d.npcAimKey) or STATE.npcAimKey
+				STATE.npcAimKey = parseBindFromName(d.npcAimKey)
 				if d.autoFarm ~= nil then STATE.autoFarm = d.autoFarm end
 				if d.speedEnabled ~= nil then STATE.speedEnabled = d.speedEnabled end
 				if d.speedValue then STATE.speedValue = tonumber(d.speedValue) or 64 end
@@ -2884,7 +2836,7 @@ G.StreetHub_JumpRequest = UserInputService.JumpRequest:Connect(function()
 end)
 
 -- ============================================================================
--- CONEXÕES DE EVENTOS & CAPTURA DE TECLAS/MOUSE + ESC -> N/A (v13)
+-- CONEXÕES DE EVENTOS & CAPTURA DE TECLAS/MOUSE + ESC -> NIL / N/A
 -- ============================================================================
 for name, btn in pairs(UI.Tabs) do
 	btn.MouseButton1Click:Connect(function() switchTab(name) end)
@@ -3393,24 +3345,14 @@ UI.CloseBtn.MouseButton1Click:Connect(function()
 end)
 
 -- ============================================================================
--- INICIALIZAÇÃO PROTEGIDA (v13)
+-- INICIALIZAÇÃO
 -- ============================================================================
-local okInit, errInit = pcall(function()
-	loadConfig("config_1")
-	updateUI()
-	refreshFriendList()
-	refreshPlayers()
-	switchTab("Home")
-	animateMenu(true)
-end)
-
-if not okInit then
-	warn("[STREET HUB v13] Erro na inicialização:", tostring(errInit))
-	if UI and UI.MainFrame then
-		UI.MainFrame.Visible = true
-		if UIScaleMain then UIScaleMain.Scale = 1 end
-	end
-end
+loadConfig("config_1")
+updateUI()
+refreshFriendList()
+refreshPlayers()
+switchTab("Home")
+animateMenu(true)
 
 task.spawn(function()
 	task.wait(0.4)
