@@ -1,5 +1,5 @@
 -- ==========================================================================
--- STREET HUB v3 - REDESIGNED UI (LOWHUB DARK PURPLE STYLE)
+-- STREET HUB v4 - REDESIGNED UI (LOWHUB DARK PURPLE STYLE)
 -- Corrigido limite de 200 registradores locais agrupando estado e UI em tabelas
 -- ==========================================================================
 
@@ -86,8 +86,8 @@ local STATE = {
 	jumpKey = nil,
 
 	clickTpEnabled = false,
-	noclipEnabled = false,
-	noclipKey = nil,
+	antiFlingEnabled = true,
+	antiFlingKey = nil,
 
 	antiAfkEnabled = true,
 	antiAfkKey = nil,
@@ -171,7 +171,7 @@ local LANG = {
 		searchPlayer = "Buscar Jogador...", selectPlayer = "Selecionar Jogador",
 		copyId = "Copiar ID", teleport = "Teletransportar", spectate = "Espectar",
 		unspectate = "Parar Espectar", fling = "Fling", flingAll = "Fling All",
-		staffAlert = "Avisar Staff", keyPrefix = "Tecla: ", keyNone = "Tecla: ...",
+		staffAlert = "Avisar Staff", antiFling = "Anti-Fling", keyPrefix = "Tecla: ", keyNone = "Tecla: ...",
 		aimbotPlayer = "Aimbot Player", aimKey = "Tecla Aimbot",
 		espPlayer = "ESP Jogadores", espKey = "Tecla ESP",
 		wallCheck = "WallCheck", visibleOnly = "APENAS VISÍVEL", throughWall = "ATRAVESSA PAREDE",
@@ -194,7 +194,7 @@ local LANG = {
 		searchPlayer = "Search Player...", selectPlayer = "Select Player",
 		copyId = "Copy ID", teleport = "Teleport", spectate = "Spectate",
 		unspectate = "Stop Spectate", fling = "Fling", flingAll = "Fling All",
-		staffAlert = "Staff Alert", keyPrefix = "Key: ", keyNone = "Key: ...",
+		staffAlert = "Staff Alert", antiFling = "Anti-Fling", keyPrefix = "Key: ", keyNone = "Key: ...",
 		aimbotPlayer = "Player Aimbot", aimKey = "Aimbot Key",
 		espPlayer = "Player ESP", espKey = "ESP Key",
 		wallCheck = "WallCheck", visibleOnly = "VISIBLE ONLY", throughWall = "WALLBANG",
@@ -333,6 +333,28 @@ local function flingAllPlayers()
 			end
 		end
 	end)
+end
+
+local function applyAntiFling(char)
+	if not char then return end
+	local root = char:FindFirstChild("HumanoidRootPart")
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if root then
+		for _, obj in ipairs(root:GetChildren()) do
+			if obj:IsA("BodyVelocity") or obj:IsA("BodyAngularVelocity") or obj:IsA("BodyThrust") or obj:IsA("BodyForce") or obj:IsA("LinearVelocity") or obj:IsA("AngularVelocity") then
+				pcall(function() obj:Destroy() end)
+			end
+		end
+		if root.AssemblyLinearVelocity.Magnitude > 140 then
+			root.AssemblyLinearVelocity = Vector3.zero
+		end
+		if root.AssemblyAngularVelocity.Magnitude > 140 then
+			root.AssemblyAngularVelocity = Vector3.zero
+		end
+	end
+	if hum and hum:GetState() == Enum.HumanoidStateType.FallingDown then
+		hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+	end
 end
 
 G.StreetHub_Idled = LocalPlayer.Idled:Connect(function()
@@ -904,10 +926,11 @@ UI.ClickTpToggle, UI.setClickTpToggle = makeToggle(tpCard, UDim2.new(0, 8, 0, 44
 UI.ClickTpBadge = makeKeyBtn(tpCard, UDim2.new(0, 8, 0, 24), UDim2.new(1, -16, 0, 15), "Ctrl + Click")
 UI.ClickTpBadge.AutoButtonColor = false
 
-local ncCard, ncLbl = makeQuickCard(0.535, 0, 0.155, -4, "Noclip")
+local ncCard, ncLbl = makeQuickCard(0.535, 0, 0.155, -4, L("antiFling"))
 ncLbl.Position = UDim2.new(0, 8, 0, 8)
-UI.NoclipToggle, UI.setNoclipToggle = makeToggle(ncCard, UDim2.new(0, 8, 0, 44), STATE.noclipEnabled)
-UI.NoclipKeyBtn = makeKeyBtn(ncCard, UDim2.new(0, 8, 0, 24), UDim2.new(1, -16, 0, 15), bindKeyText(STATE.noclipKey))
+UI.AntiFlingLbl = ncLbl
+UI.AntiFlingToggle, UI.setAntiFlingToggle = makeToggle(ncCard, UDim2.new(0, 8, 0, 44), STATE.antiFlingEnabled)
+UI.AntiFlingKeyBtn = makeKeyBtn(ncCard, UDim2.new(0, 8, 0, 24), UDim2.new(1, -16, 0, 15), bindKeyText(STATE.antiFlingKey))
 
 local afCard, afLbl = makeQuickCard(0.69, 0, 0.155, -4, "Anti-AFK")
 afLbl.Position = UDim2.new(0, 8, 0, 8)
@@ -1268,8 +1291,8 @@ local function saveConfig()
 				jumpValue = STATE.jumpValue,
 				jumpKey = STATE.jumpKey and STATE.jumpKey.Name or nil,
 				clickTpEnabled = STATE.clickTpEnabled,
-				noclipEnabled = STATE.noclipEnabled,
-				noclipKey = STATE.noclipKey and STATE.noclipKey.Name or nil,
+				antiFlingEnabled = STATE.antiFlingEnabled,
+				antiFlingKey = STATE.antiFlingKey and STATE.antiFlingKey.Name or nil,
 				antiAfkEnabled = STATE.antiAfkEnabled,
 				antiAfkKey = STATE.antiAfkKey and STATE.antiAfkKey.Name or nil,
 				staffAlertEnabled = STATE.staffAlertEnabled,
@@ -1311,8 +1334,8 @@ local function loadConfig(profileName)
 				if d.jumpValue then STATE.jumpValue = tonumber(d.jumpValue) or 75 end
 				if d.jumpKey and Enum.KeyCode[d.jumpKey] then STATE.jumpKey = Enum.KeyCode[d.jumpKey] end
 				if d.clickTpEnabled ~= nil then STATE.clickTpEnabled = d.clickTpEnabled end
-				if d.noclipEnabled ~= nil then STATE.noclipEnabled = d.noclipEnabled end
-				if d.noclipKey and Enum.KeyCode[d.noclipKey] then STATE.noclipKey = Enum.KeyCode[d.noclipKey] end
+				if d.antiFlingEnabled ~= nil then STATE.antiFlingEnabled = d.antiFlingEnabled end
+				if d.antiFlingKey and Enum.KeyCode[d.antiFlingKey] then STATE.antiFlingKey = Enum.KeyCode[d.antiFlingKey] end
 				if d.antiAfkEnabled ~= nil then STATE.antiAfkEnabled = d.antiAfkEnabled end
 				if d.antiAfkKey and Enum.KeyCode[d.antiAfkKey] then STATE.antiAfkKey = Enum.KeyCode[d.antiAfkKey] end
 				if d.staffAlertEnabled ~= nil then STATE.staffAlertEnabled = d.staffAlertEnabled end
@@ -1354,8 +1377,9 @@ local function updateUI()
 	UI.StaffLbl.Text = L("staffAlert")
 	UI.setSpeedToggle(STATE.speedEnabled)
 	UI.setJumpToggle(STATE.jumpEnabled)
+	UI.AntiFlingLbl.Text = L("antiFling")
 	UI.setClickTpToggle(STATE.clickTpEnabled)
-	UI.setNoclipToggle(STATE.noclipEnabled)
+	UI.setAntiFlingToggle(STATE.antiFlingEnabled)
 	UI.setAfkToggle(STATE.antiAfkEnabled)
 	UI.setStaffToggle(STATE.staffAlertEnabled)
 	UI.setSpeedSlider(STATE.speedValue)
@@ -1363,7 +1387,7 @@ local function updateUI()
 
 	UI.SpeedKeyBtn.Text = bindKeyText(STATE.speedKey)
 	UI.JumpKeyBtn.Text = bindKeyText(STATE.jumpKey)
-	UI.NoclipKeyBtn.Text = bindKeyText(STATE.noclipKey)
+	UI.AntiFlingKeyBtn.Text = bindKeyText(STATE.antiFlingKey)
 	UI.AfkKeyBtn.Text = bindKeyText(STATE.antiAfkKey)
 	UI.StaffKeyBtn.Text = bindKeyText(STATE.staffAlertKey)
 
@@ -1661,10 +1685,8 @@ end
 G.StreetHub_Stepped = RunService.Stepped:Connect(function()
 	local char = LocalPlayer.Character
 	if char then
-		if STATE.noclipEnabled then
-			for _, p in ipairs(char:GetDescendants()) do
-				if p:IsA("BasePart") then p.CanCollide = false end
-			end
+		if STATE.antiFlingEnabled and not STATE.isFlinging then
+			applyAntiFling(char)
 		end
 		local hum = char:FindFirstChildOfClass("Humanoid")
 		if hum then
@@ -1804,7 +1826,7 @@ end)
 UI.SpeedToggle.MouseButton1Click:Connect(function() STATE.speedEnabled = not STATE.speedEnabled; updateUI(); saveConfig() end)
 UI.JumpToggle.MouseButton1Click:Connect(function() STATE.jumpEnabled = not STATE.jumpEnabled; updateUI(); saveConfig() end)
 UI.ClickTpToggle.MouseButton1Click:Connect(function() STATE.clickTpEnabled = not STATE.clickTpEnabled; updateUI(); saveConfig() end)
-UI.NoclipToggle.MouseButton1Click:Connect(function() STATE.noclipEnabled = not STATE.noclipEnabled; updateUI(); saveConfig() end)
+UI.AntiFlingToggle.MouseButton1Click:Connect(function() STATE.antiFlingEnabled = not STATE.antiFlingEnabled; updateUI(); saveConfig() end)
 UI.AfkToggle.MouseButton1Click:Connect(function() STATE.antiAfkEnabled = not STATE.antiAfkEnabled; updateUI(); saveConfig() end)
 UI.StaffToggle.MouseButton1Click:Connect(function()
 	STATE.staffAlertEnabled = not STATE.staffAlertEnabled
@@ -1821,7 +1843,7 @@ end)
 
 UI.SpeedKeyBtn.MouseButton1Click:Connect(function() STATE.waitingForKey = "speed"; UI.SpeedKeyBtn.Text = "..." end)
 UI.JumpKeyBtn.MouseButton1Click:Connect(function() STATE.waitingForKey = "jump"; UI.JumpKeyBtn.Text = "..." end)
-UI.NoclipKeyBtn.MouseButton1Click:Connect(function() STATE.waitingForKey = "noclip"; UI.NoclipKeyBtn.Text = "..." end)
+UI.AntiFlingKeyBtn.MouseButton1Click:Connect(function() STATE.waitingForKey = "antifling"; UI.AntiFlingKeyBtn.Text = "..." end)
 UI.AfkKeyBtn.MouseButton1Click:Connect(function() STATE.waitingForKey = "afk"; UI.AfkKeyBtn.Text = "..." end)
 UI.StaffKeyBtn.MouseButton1Click:Connect(function() STATE.waitingForKey = "staff"; UI.StaffKeyBtn.Text = "..." end)
 
@@ -1912,7 +1934,7 @@ G.StreetHub_InputBegan = UserInputService.InputBegan:Connect(function(inp, gp)
 		elseif k == "aimNpc" then STATE.npcAimKey = inp.KeyCode
 		elseif k == "speed" then STATE.speedKey = inp.KeyCode
 		elseif k == "jump" then STATE.jumpKey = inp.KeyCode
-		elseif k == "noclip" then STATE.noclipKey = inp.KeyCode
+		elseif k == "antifling" then STATE.antiFlingKey = inp.KeyCode
 		elseif k == "afk" then STATE.antiAfkKey = inp.KeyCode
 		elseif k == "staff" then STATE.staffAlertKey = inp.KeyCode end
 		STATE.waitingForKey = nil; updateUI(); saveConfig()
@@ -1939,7 +1961,7 @@ G.StreetHub_InputBegan = UserInputService.InputBegan:Connect(function(inp, gp)
 	elseif inp.KeyCode == STATE.npcAimKey then STATE.aimbotNpc = not STATE.aimbotNpc; updateUI(); saveConfig()
 	elseif STATE.speedKey and inp.KeyCode == STATE.speedKey then STATE.speedEnabled = not STATE.speedEnabled; updateUI(); saveConfig()
 	elseif STATE.jumpKey and inp.KeyCode == STATE.jumpKey then STATE.jumpEnabled = not STATE.jumpEnabled; updateUI(); saveConfig()
-	elseif STATE.noclipKey and inp.KeyCode == STATE.noclipKey then STATE.noclipEnabled = not STATE.noclipEnabled; updateUI(); saveConfig()
+	elseif STATE.antiFlingKey and inp.KeyCode == STATE.antiFlingKey then STATE.antiFlingEnabled = not STATE.antiFlingEnabled; updateUI(); saveConfig()
 	elseif STATE.antiAfkKey and inp.KeyCode == STATE.antiAfkKey then STATE.antiAfkEnabled = not STATE.antiAfkEnabled; updateUI(); saveConfig()
 	elseif STATE.staffAlertKey and inp.KeyCode == STATE.staffAlertKey then STATE.staffAlertEnabled = not STATE.staffAlertEnabled; updateUI(); saveConfig()
 	elseif inp.KeyCode == CFG.menuKey then
