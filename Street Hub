@@ -185,7 +185,7 @@ local LANG = {
 		profileTitle = "Perfis de Configuração:", saveProfile = "Salvar Perfil", loadProfile = "Carregar Perfil",
 		langTitle = "Idioma:", wallpaperStatus = "Wallpaper Oficial 'STREET' Ativo",
 		guideTitle = "Como Usar o Street Hub:",
-		guideText = "• Pressione [RightShift] para abrir/fechar o menu.\n• Em Atalhos Rápidos, clique em [Tecla: ...] para definir qualquer tecla.\n• Click TP funciona com [Ctrl + Click] quando ativado.\n• 'Checar Aliados' ignora seu time no Aimbot e marca em azul no ESP.\n• Use 'Cor ESP' para escolher a cor dos inimigos.\n• Coloque Street.png em workspace ou preencha streetImageBase64.",
+		guideText = "• Pressione [RightShift] para abrir/fechar o menu.\n• Em Atalhos Rápidos, clique em [Tecla: ...] para definir uma tecla (ou [ESC] para deixar sem tecla).\n• Click TP funciona com [Ctrl + Click] quando ativado.\n• 'Checar Aliados' ignora seu time no Aimbot e marca em azul no ESP.\n• Use 'Cor ESP' para escolher a cor dos inimigos.\n• Coloque Street.png em workspace ou preencha streetImageBase64.",
 		creditsTitle = "Créditos Oficiais", contactDiscord = "Contato Discord: contaativa"
 	},
 	EN = {
@@ -208,7 +208,7 @@ local LANG = {
 		profileTitle = "Config Profiles:", saveProfile = "Save Profile", loadProfile = "Load Profile",
 		langTitle = "Language:", wallpaperStatus = "Official 'STREET' Wallpaper Active",
 		guideTitle = "How to Use Street Hub:",
-		guideText = "• Press [RightShift] to toggle the menu.\n• In Quick Shortcuts, click [Key: ...] to bind any key.\n• Click TP works with [Ctrl + Click] when enabled.\n• 'Team Check' ignores allies on Aimbot and marks them blue on ESP.\n• Use 'ESP Color' to change enemy ESP color.\n• Put Street.png in workspace or fill streetImageBase64.",
+		guideText = "• Press [RightShift] to toggle the menu.\n• In Quick Shortcuts, click [Key: ...] to bind a key (or press [ESC] to clear the keybind).\n• Click TP works with [Ctrl + Click] when enabled.\n• 'Team Check' ignores allies on Aimbot and marks them blue on ESP.\n• Use 'ESP Color' to change enemy ESP color.\n• Put Street.png in workspace or fill streetImageBase64.",
 		creditsTitle = "Official Credits", contactDiscord = "Discord Contact: contaativa"
 	}
 }
@@ -265,17 +265,73 @@ local function isTeammate(player)
 	return false
 end
 
-local function checkIfStaff(player)
-	if not player or player == LocalPlayer then return false end
-	local ok, res = pcall(function()
-		if game.CreatorType == Enum.CreatorType.Group then
-			if player:GetRankInGroup(game.CreatorId) >= 100 then return true end
-		elseif game.CreatorType == Enum.CreatorType.User then
-			if player.UserId == game.CreatorId then return true end
+local function getStaffReason(player)
+	if not player or player == LocalPlayer then return nil end
+	local reasons = {}
+
+	local okGroup, rank = pcall(function()
+		if game.CreatorType == Enum.CreatorType.Group and game.CreatorId and game.CreatorId > 0 then
+			return player:GetRankInGroup(game.CreatorId)
 		end
-		return (player:GetAttribute("IsAdmin") or player:GetAttribute("Staff") or player:GetAttribute("Mod")) and true or false
+		return 0
 	end)
-	return ok and res or false
+	if okGroup and type(rank) == "number" and rank >= 100 then
+		table.insert(reasons, "Cargo no grupo (" .. tostring(rank) .. ")")
+	end
+
+	pcall(function()
+		if game.CreatorType == Enum.CreatorType.User and game.CreatorId == player.UserId then
+			table.insert(reasons, "Criador do jogo")
+		end
+	end)
+
+	local attrKeys = {
+		"IsAdmin", "Admin", "Staff", "IsStaff", "Mod", "Moderator",
+		"IsMod", "Owner", "IsOwner", "Dev", "Developer", "Helper", "AdminLevel", "Rank"
+	}
+	for _, attr in ipairs(attrKeys) do
+		local val = player:GetAttribute(attr)
+		if val == true or (type(val) == "string" and (string.find(string.lower(val), "admin") or string.find(string.lower(val), "mod") or string.find(string.lower(val), "staff") or string.find(string.lower(val), "owner") or string.find(string.lower(val), "dev"))) or (type(val) == "number" and val > 0) then
+			table.insert(reasons, "Atributo " .. attr)
+		end
+	end
+
+	local teamName = player.Team and string.lower(player.Team.Name) or ""
+	if teamName ~= "" and (string.find(teamName, "admin") or string.find(teamName, "staff") or string.find(teamName, "mod") or string.find(teamName, "dev") or string.find(teamName, "owner")) then
+		table.insert(reasons, "Time " .. player.Team.Name)
+	end
+
+	local ls = player:FindFirstChild("leaderstats")
+	if ls then
+		for _, stat in ipairs(ls:GetChildren()) do
+			local sName = string.lower(stat.Name)
+			if string.find(sName, "admin") or string.find(sName, "staff") or string.find(sName, "mod") or string.find(sName, "rank") then
+				local vStr = tostring(stat.Value)
+				if vStr ~= "" and vStr ~= "0" and string.lower(vStr) ~= "false" and string.lower(vStr) ~= "none" and string.lower(vStr) ~= "player" then
+					table.insert(reasons, stat.Name .. ": " .. vStr)
+				end
+			end
+		end
+	end
+
+	if #reasons > 0 then
+		return table.concat(reasons, ", ")
+	end
+	return nil
+end
+
+local function scanForStaff(announceExisting)
+	if STATE.closed or not STATE.staffAlertEnabled then return end
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= LocalPlayer then
+			local reason = getStaffReason(plr)
+			if reason and not STATE.alertedStaff[plr.UserId] then
+				STATE.alertedStaff[plr.UserId] = true
+				local prefix = announceExisting and "Staff/ADM no servidor" or "Staff/ADM entrou no servidor"
+				notify("⚠ ALERTA STAFF / ADM", string.format("%s: %s (@%s) [%s]", prefix, plr.DisplayName, plr.Name, reason), 6)
+			end
+		end
+	end
 end
 
 local function copyToClipboard(str)
@@ -340,25 +396,49 @@ local function flingAllPlayers()
 	end)
 end
 
+local function isExternalFlingForce(inst)
+	if not inst then return false end
+	if inst:IsA("BodyVelocity") or inst:IsA("BodyAngularVelocity") or inst:IsA("BodyThrust") or inst:IsA("BodyForce") or inst:IsA("BodyGyro") or inst:IsA("BodyPosition") then
+		return true
+	end
+	if inst:IsA("LinearVelocity") or inst:IsA("AngularVelocity") or inst:IsA("VectorForce") or inst:IsA("Torque") then
+		return true
+	end
+	return false
+end
+
 local function applyAntiFling(char)
 	if not char then return end
-	local root = char:FindFirstChild("HumanoidRootPart")
 	local hum = char:FindFirstChildOfClass("Humanoid")
-	if root then
-		for _, obj in ipairs(root:GetChildren()) do
-			if obj:IsA("BodyVelocity") or obj:IsA("BodyAngularVelocity") or obj:IsA("BodyThrust") or obj:IsA("BodyForce") or obj:IsA("LinearVelocity") or obj:IsA("AngularVelocity") then
-				pcall(function() obj:Destroy() end)
+	for _, obj in ipairs(char:GetDescendants()) do
+		if isExternalFlingForce(obj) then
+			pcall(function() obj:Destroy() end)
+		elseif obj:IsA("BasePart") then
+			if obj.AssemblyLinearVelocity.Magnitude > 110 then
+				obj.AssemblyLinearVelocity = Vector3.zero
+			end
+			if obj.AssemblyAngularVelocity.Magnitude > 110 then
+				obj.AssemblyAngularVelocity = Vector3.zero
 			end
 		end
-		if root.AssemblyLinearVelocity.Magnitude > 140 then
-			root.AssemblyLinearVelocity = Vector3.zero
+	end
+	local root = char:FindFirstChild("HumanoidRootPart")
+	if root then
+		if root.Velocity.Magnitude > 110 then
+			root.Velocity = Vector3.zero
 		end
-		if root.AssemblyAngularVelocity.Magnitude > 140 then
-			root.AssemblyAngularVelocity = Vector3.zero
+		if root.RotVelocity.Magnitude > 110 then
+			root.RotVelocity = Vector3.zero
 		end
 	end
-	if hum and hum:GetState() == Enum.HumanoidStateType.FallingDown then
-		hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+	if hum then
+		local st = hum:GetState()
+		if st == Enum.HumanoidStateType.FallingDown or st == Enum.HumanoidStateType.Ragdoll or st == Enum.HumanoidStateType.Flying then
+			pcall(function() hum:ChangeState(Enum.HumanoidStateType.GettingUp) end)
+		end
+		if hum.PlatformStand and hum.Health > 0 then
+			pcall(function() hum.PlatformStand = false end)
+		end
 	end
 end
 
@@ -368,6 +448,7 @@ local function restoreCharacterDefaults()
 	if hum then
 		pcall(function()
 			hum.WalkSpeed = STATE.defaultWalkSpeed or 16
+			hum.PlatformStand = false
 			if hum.UseJumpPower then
 				hum.JumpPower = STATE.defaultJumpPower or 50
 			else
@@ -375,17 +456,17 @@ local function restoreCharacterDefaults()
 			end
 		end)
 	end
-	local root = char and char:FindFirstChild("HumanoidRootPart")
-	if root then
-		pcall(function()
-			for _, obj in ipairs(root:GetChildren()) do
-				if obj:IsA("BodyVelocity") or obj:IsA("BodyAngularVelocity") or obj:IsA("BodyThrust") or obj:IsA("BodyForce") or obj:IsA("LinearVelocity") or obj:IsA("AngularVelocity") then
-					obj:Destroy()
-				end
+	if char then
+		for _, obj in ipairs(char:GetDescendants()) do
+			if isExternalFlingForce(obj) then
+				pcall(function() obj:Destroy() end)
+			elseif obj:IsA("BasePart") then
+				pcall(function()
+					obj.AssemblyLinearVelocity = Vector3.zero
+					obj.AssemblyAngularVelocity = Vector3.zero
+				end)
 			end
-			root.AssemblyLinearVelocity = Vector3.zero
-			root.AssemblyAngularVelocity = Vector3.zero
-		end)
+		end
 	end
 end
 
@@ -596,7 +677,7 @@ TopLine.Position = UDim2.new(0, 0, 1, -1)
 TopLine.BackgroundColor3 = THEME.Stroke
 TopLine.BorderSizePixel = 0
 TopLine.ZIndex = 2
-TopLine.Parent = TopBar
+TopBar.Parent = TopBar
 
 local LogoBadge = Instance.new("TextLabel")
 LogoBadge.Size = UDim2.new(0, 28, 0, 28)
@@ -1310,11 +1391,11 @@ local function saveConfig()
 				espPlayers = STATE.espPlayers,
 				wallCheck = STATE.wallCheck,
 				teamCheck = STATE.teamCheck,
-				aimKey = STATE.aimKey.Name,
-				espKey = STATE.espKey.Name,
+				aimKey = STATE.aimKey and STATE.aimKey.Name or nil,
+				espKey = STATE.espKey and STATE.espKey.Name or nil,
 				espNpc = STATE.espNpc,
 				aimbotNpc = STATE.aimbotNpc,
-				npcAimKey = STATE.npcAimKey.Name,
+				npcAimKey = STATE.npcAimKey and STATE.npcAimKey.Name or nil,
 				autoFarm = STATE.autoFarm,
 				speedEnabled = STATE.speedEnabled,
 				speedValue = STATE.speedValue,
@@ -1353,25 +1434,25 @@ local function loadConfig(profileName)
 				if d.espPlayers ~= nil then STATE.espPlayers = d.espPlayers end
 				if d.wallCheck ~= nil then STATE.wallCheck = d.wallCheck end
 				if d.teamCheck ~= nil then STATE.teamCheck = d.teamCheck end
-				if d.aimKey and Enum.KeyCode[d.aimKey] then STATE.aimKey = Enum.KeyCode[d.aimKey] end
-				if d.espKey and Enum.KeyCode[d.espKey] then STATE.espKey = Enum.KeyCode[d.espKey] end
+				STATE.aimKey = (d.aimKey and Enum.KeyCode[d.aimKey]) or nil
+				STATE.espKey = (d.espKey and Enum.KeyCode[d.espKey]) or nil
 				if d.espNpc ~= nil then STATE.espNpc = d.espNpc end
 				if d.aimbotNpc ~= nil then STATE.aimbotNpc = d.aimbotNpc end
-				if d.npcAimKey and Enum.KeyCode[d.npcAimKey] then STATE.npcAimKey = Enum.KeyCode[d.npcAimKey] end
+				STATE.npcAimKey = (d.npcAimKey and Enum.KeyCode[d.npcAimKey]) or nil
 				if d.autoFarm ~= nil then STATE.autoFarm = d.autoFarm end
 				if d.speedEnabled ~= nil then STATE.speedEnabled = d.speedEnabled end
 				if d.speedValue then STATE.speedValue = tonumber(d.speedValue) or 64 end
-				if d.speedKey and Enum.KeyCode[d.speedKey] then STATE.speedKey = Enum.KeyCode[d.speedKey] end
+				STATE.speedKey = (d.speedKey and Enum.KeyCode[d.speedKey]) or nil
 				if d.jumpEnabled ~= nil then STATE.jumpEnabled = d.jumpEnabled end
 				if d.jumpValue then STATE.jumpValue = tonumber(d.jumpValue) or 75 end
-				if d.jumpKey and Enum.KeyCode[d.jumpKey] then STATE.jumpKey = Enum.KeyCode[d.jumpKey] end
+				STATE.jumpKey = (d.jumpKey and Enum.KeyCode[d.jumpKey]) or nil
 				if d.clickTpEnabled ~= nil then STATE.clickTpEnabled = d.clickTpEnabled end
 				if d.antiFlingEnabled ~= nil then STATE.antiFlingEnabled = d.antiFlingEnabled end
-				if d.antiFlingKey and Enum.KeyCode[d.antiFlingKey] then STATE.antiFlingKey = Enum.KeyCode[d.antiFlingKey] end
+				STATE.antiFlingKey = (d.antiFlingKey and Enum.KeyCode[d.antiFlingKey]) or nil
 				if d.antiAfkEnabled ~= nil then STATE.antiAfkEnabled = d.antiAfkEnabled end
-				if d.antiAfkKey and Enum.KeyCode[d.antiAfkKey] then STATE.antiAfkKey = Enum.KeyCode[d.antiAfkKey] end
+				STATE.antiAfkKey = (d.antiAfkKey and Enum.KeyCode[d.antiAfkKey]) or nil
 				if d.staffAlertEnabled ~= nil then STATE.staffAlertEnabled = d.staffAlertEnabled end
-				if d.staffAlertKey and Enum.KeyCode[d.staffAlertKey] then STATE.staffAlertKey = Enum.KeyCode[d.staffAlertKey] end
+				STATE.staffAlertKey = (d.staffAlertKey and Enum.KeyCode[d.staffAlertKey]) or nil
 				if d.fov then UI.FovBox.Text = tostring(d.fov) end
 				if d.aimDist then UI.AimDistBox.Text = tostring(d.aimDist) end
 				if d.espDist then UI.EspDistBox.Text = tostring(d.espDist) end
@@ -1462,9 +1543,9 @@ local function updateUI()
 	UI.NpcFovLbl.Text = L("npcFov")
 	UI.NpcDistLbl.Text = L("npcDist")
 
-	UI.AimKeyBtn.Text = L("aimKey") .. ": [ " .. STATE.aimKey.Name .. " ]"
-	UI.EspKeyBtn.Text = L("espKey") .. ": [ " .. STATE.espKey.Name .. " ]"
-	UI.AimNpcKeyBtn.Text = L("aimNpcKey") .. ": [ " .. STATE.npcAimKey.Name .. " ]"
+	UI.AimKeyBtn.Text = L("aimKey") .. ": [ " .. (STATE.aimKey and STATE.aimKey.Name or "...") .. " ]"
+	UI.EspKeyBtn.Text = L("espKey") .. ": [ " .. (STATE.espKey and STATE.espKey.Name or "...") .. " ]"
+	UI.AimNpcKeyBtn.Text = L("aimNpcKey") .. ": [ " .. (STATE.npcAimKey and STATE.npcAimKey.Name or "...") .. " ]"
 
 	UI.ProfileTitle.Text = L("profileTitle")
 	UI.SaveProfileBtn.Text = L("saveProfile")
@@ -1565,6 +1646,13 @@ end
 
 G.StreetHub_DescendantConn = Workspace.DescendantAdded:Connect(function(child)
 	if STATE.closed then return end
+	if STATE.antiFlingEnabled and not STATE.isFlinging and isExternalFlingForce(child) then
+		local char = LocalPlayer.Character
+		if char and child:IsDescendantOf(char) then
+			pcall(function() child:Destroy() end)
+			return
+		end
+	end
 	task.wait(0.1)
 	if not STATE.closed and isValidNPC(child) and not table.find(CACHE.npcs, child) then
 		table.insert(CACHE.npcs, child)
@@ -1897,17 +1985,21 @@ UI.SearchBox:GetPropertyChangedSignal("Text"):Connect(refreshPlayers)
 
 G.StreetHub_PlayerAdded = Players.PlayerAdded:Connect(function(plr)
 	if STATE.closed then return end
-	task.wait(0.2)
+	task.wait(0.25)
 	if STATE.closed then return end
 	refreshPlayers()
-	if STATE.staffAlertEnabled and checkIfStaff(plr) and not STATE.alertedStaff[plr.UserId] then
-		STATE.alertedStaff[plr.UserId] = true
-		notify("⚠ ALERTA STAFF", "Possível staff entrou: " .. plr.Name, 5)
+	if STATE.staffAlertEnabled then
+		local reason = getStaffReason(plr)
+		if reason and not STATE.alertedStaff[plr.UserId] then
+			STATE.alertedStaff[plr.UserId] = true
+			notify("⚠ ALERTA STAFF / ADM", string.format("Staff/ADM entrou no servidor: %s (@%s) [%s]", plr.DisplayName, plr.Name, reason), 6)
+		end
 	end
 end)
 
 G.StreetHub_PlayerRemoving = Players.PlayerRemoving:Connect(function(plr)
 	if STATE.closed then return end
+	STATE.alertedStaff[plr.UserId] = nil
 	if STATE.selectedPlayer == plr then setSelectedPlayer(nil) end
 	if STATE.spectatingPlayer == plr then
 		STATE.spectatingPlayer = nil
@@ -1930,26 +2022,30 @@ UI.JumpToggle.MouseButton1Click:Connect(function()
 	updateUI(); saveConfig()
 end)
 UI.ClickTpToggle.MouseButton1Click:Connect(function() STATE.clickTpEnabled = not STATE.clickTpEnabled; updateUI(); saveConfig() end)
-UI.AntiFlingToggle.MouseButton1Click:Connect(function() STATE.antiFlingEnabled = not STATE.antiFlingEnabled; updateUI(); saveConfig() end)
+UI.AntiFlingToggle.MouseButton1Click:Connect(function()
+	STATE.antiFlingEnabled = not STATE.antiFlingEnabled
+	if STATE.antiFlingEnabled and LocalPlayer.Character then
+		applyAntiFling(LocalPlayer.Character)
+	end
+	updateUI(); saveConfig()
+end)
 UI.AfkToggle.MouseButton1Click:Connect(function() STATE.antiAfkEnabled = not STATE.antiAfkEnabled; updateUI(); saveConfig() end)
 UI.StaffToggle.MouseButton1Click:Connect(function()
 	STATE.staffAlertEnabled = not STATE.staffAlertEnabled
 	if STATE.staffAlertEnabled then
-		for _, plr in ipairs(Players:GetPlayers()) do
-			if checkIfStaff(plr) and not STATE.alertedStaff[plr.UserId] then
-				STATE.alertedStaff[plr.UserId] = true
-				notify("⚠ ALERTA STAFF", "Staff detectado: " .. plr.Name, 4)
-			end
-		end
+		notify("STREET HUB", "Aviso de Staff / ADM ativado. Verificando servidor...", 3)
+		scanForStaff(true)
+	else
+		notify("STREET HUB", "Aviso de Staff / ADM desativado.", 2.5)
 	end
 	updateUI(); saveConfig()
 end)
 
-UI.SpeedKeyBtn.MouseButton1Click:Connect(function() STATE.waitingForKey = "speed"; UI.SpeedKeyBtn.Text = "..." end)
-UI.JumpKeyBtn.MouseButton1Click:Connect(function() STATE.waitingForKey = "jump"; UI.JumpKeyBtn.Text = "..." end)
-UI.AntiFlingKeyBtn.MouseButton1Click:Connect(function() STATE.waitingForKey = "antifling"; UI.AntiFlingKeyBtn.Text = "..." end)
-UI.AfkKeyBtn.MouseButton1Click:Connect(function() STATE.waitingForKey = "afk"; UI.AfkKeyBtn.Text = "..." end)
-UI.StaffKeyBtn.MouseButton1Click:Connect(function() STATE.waitingForKey = "staff"; UI.StaffKeyBtn.Text = "..." end)
+UI.SpeedKeyBtn.MouseButton1Click:Connect(function() STATE.waitingForKey = "speed"; UI.SpeedKeyBtn.Text = "[ESC]..." end)
+UI.JumpKeyBtn.MouseButton1Click:Connect(function() STATE.waitingForKey = "jump"; UI.JumpKeyBtn.Text = "[ESC]..." end)
+UI.AntiFlingKeyBtn.MouseButton1Click:Connect(function() STATE.waitingForKey = "antifling"; UI.AntiFlingKeyBtn.Text = "[ESC]..." end)
+UI.AfkKeyBtn.MouseButton1Click:Connect(function() STATE.waitingForKey = "afk"; UI.AfkKeyBtn.Text = "[ESC]..." end)
+UI.StaffKeyBtn.MouseButton1Click:Connect(function() STATE.waitingForKey = "staff"; UI.StaffKeyBtn.Text = "[ESC]..." end)
 
 UI.CopyIdBtn.MouseButton1Click:Connect(function()
 	if STATE.selectedPlayer then
@@ -2025,24 +2121,35 @@ UI.AutoFarmBtn.MouseButton1Click:Connect(function()
 	updateUI(); saveConfig()
 end)
 
-UI.AimKeyBtn.MouseButton1Click:Connect(function() STATE.waitingForKey = "aim"; UI.AimKeyBtn.Text = "..." end)
-UI.EspKeyBtn.MouseButton1Click:Connect(function() STATE.waitingForKey = "esp"; UI.EspKeyBtn.Text = "..." end)
-UI.AimNpcKeyBtn.MouseButton1Click:Connect(function() STATE.waitingForKey = "aimNpc"; UI.AimNpcKeyBtn.Text = "..." end)
+UI.AimKeyBtn.MouseButton1Click:Connect(function() STATE.waitingForKey = "aim"; UI.AimKeyBtn.Text = L("aimKey") .. ": [ ESC ]" end)
+UI.EspKeyBtn.MouseButton1Click:Connect(function() STATE.waitingForKey = "esp"; UI.EspKeyBtn.Text = L("espKey") .. ": [ ESC ]" end)
+UI.AimNpcKeyBtn.MouseButton1Click:Connect(function() STATE.waitingForKey = "aimNpc"; UI.AimNpcKeyBtn.Text = L("aimNpcKey") .. ": [ ESC ]" end)
 UI.MinimizeBtn.MouseButton1Click:Connect(function() animateMenu(false) end)
+
+local function applyBoundKey(slot, keyCodeOrNil)
+	if slot == "aim" then STATE.aimKey = keyCodeOrNil
+	elseif slot == "esp" then STATE.espKey = keyCodeOrNil
+	elseif slot == "aimNpc" then STATE.npcAimKey = keyCodeOrNil
+	elseif slot == "speed" then STATE.speedKey = keyCodeOrNil
+	elseif slot == "jump" then STATE.jumpKey = keyCodeOrNil
+	elseif slot == "antifling" then STATE.antiFlingKey = keyCodeOrNil
+	elseif slot == "afk" then STATE.antiAfkKey = keyCodeOrNil
+	elseif slot == "staff" then STATE.staffAlertKey = keyCodeOrNil end
+end
 
 G.StreetHub_InputBegan = UserInputService.InputBegan:Connect(function(inp, gp)
 	if STATE.closed then return end
 	if STATE.waitingForKey and inp.UserInputType == Enum.UserInputType.Keyboard then
-		local k = STATE.waitingForKey
-		if k == "aim" then STATE.aimKey = inp.KeyCode
-		elseif k == "esp" then STATE.espKey = inp.KeyCode
-		elseif k == "aimNpc" then STATE.npcAimKey = inp.KeyCode
-		elseif k == "speed" then STATE.speedKey = inp.KeyCode
-		elseif k == "jump" then STATE.jumpKey = inp.KeyCode
-		elseif k == "antifling" then STATE.antiFlingKey = inp.KeyCode
-		elseif k == "afk" then STATE.antiAfkKey = inp.KeyCode
-		elseif k == "staff" then STATE.staffAlertKey = inp.KeyCode end
-		STATE.waitingForKey = nil; updateUI(); saveConfig()
+		local slot = STATE.waitingForKey
+		STATE.waitingForKey = nil
+		if inp.KeyCode == Enum.KeyCode.Escape then
+			applyBoundKey(slot, nil)
+			notify("STREET HUB", "Tecla removida da função.", 2)
+		else
+			applyBoundKey(slot, inp.KeyCode)
+			notify("STREET HUB", "Tecla definida: " .. inp.KeyCode.Name, 2)
+		end
+		updateUI(); saveConfig()
 		return
 	end
 
@@ -2058,12 +2165,12 @@ G.StreetHub_InputBegan = UserInputService.InputBegan:Connect(function(inp, gp)
 	if inp.UserInputType == Enum.UserInputType.MouseButton2 then STATE.isAiming = true end
 	if gp then return end
 
-	if inp.KeyCode == STATE.aimKey then STATE.aimbotPlayers = not STATE.aimbotPlayers; updateUI(); saveConfig()
-	elseif inp.KeyCode == STATE.espKey then
+	if STATE.aimKey and inp.KeyCode == STATE.aimKey then STATE.aimbotPlayers = not STATE.aimbotPlayers; updateUI(); saveConfig()
+	elseif STATE.espKey and inp.KeyCode == STATE.espKey then
 		STATE.espPlayers = not STATE.espPlayers
 		if not STATE.espPlayers then clearESP() end
 		updateUI(); saveConfig()
-	elseif inp.KeyCode == STATE.npcAimKey then STATE.aimbotNpc = not STATE.aimbotNpc; updateUI(); saveConfig()
+	elseif STATE.npcAimKey and inp.KeyCode == STATE.npcAimKey then STATE.aimbotNpc = not STATE.aimbotNpc; updateUI(); saveConfig()
 	elseif STATE.speedKey and inp.KeyCode == STATE.speedKey then
 		STATE.speedEnabled = not STATE.speedEnabled
 		if not STATE.speedEnabled then restoreCharacterDefaults() end
@@ -2072,9 +2179,17 @@ G.StreetHub_InputBegan = UserInputService.InputBegan:Connect(function(inp, gp)
 		STATE.jumpEnabled = not STATE.jumpEnabled
 		if not STATE.jumpEnabled then restoreCharacterDefaults() end
 		updateUI(); saveConfig()
-	elseif STATE.antiFlingKey and inp.KeyCode == STATE.antiFlingKey then STATE.antiFlingEnabled = not STATE.antiFlingEnabled; updateUI(); saveConfig()
+	elseif STATE.antiFlingKey and inp.KeyCode == STATE.antiFlingKey then
+		STATE.antiFlingEnabled = not STATE.antiFlingEnabled
+		if STATE.antiFlingEnabled and LocalPlayer.Character then
+			applyAntiFling(LocalPlayer.Character)
+		end
+		updateUI(); saveConfig()
 	elseif STATE.antiAfkKey and inp.KeyCode == STATE.antiAfkKey then STATE.antiAfkEnabled = not STATE.antiAfkEnabled; updateUI(); saveConfig()
-	elseif STATE.staffAlertKey and inp.KeyCode == STATE.staffAlertKey then STATE.staffAlertEnabled = not STATE.staffAlertEnabled; updateUI(); saveConfig()
+	elseif STATE.staffAlertKey and inp.KeyCode == STATE.staffAlertKey then
+		STATE.staffAlertEnabled = not STATE.staffAlertEnabled
+		if STATE.staffAlertEnabled then scanForStaff(true) end
+		updateUI(); saveConfig()
 	elseif inp.KeyCode == CFG.menuKey and UI.MainFrame then
 		animateMenu(not UI.MainFrame.Visible)
 	end
@@ -2095,3 +2210,6 @@ updateUI()
 refreshPlayers()
 switchTab("Home")
 animateMenu(true)
+if STATE.staffAlertEnabled then
+	scanForStaff(true)
+end
