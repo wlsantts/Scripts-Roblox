@@ -79,10 +79,12 @@ local STATE = {
 
 	speedEnabled = false,
 	speedValue = 64,
+	defaultWalkSpeed = 16,
 	speedKey = nil,
 
 	jumpEnabled = false,
 	jumpValue = 75,
+	defaultJumpPower = 50,
 	jumpKey = nil,
 
 	clickTpEnabled = false,
@@ -100,7 +102,8 @@ local STATE = {
 	spectatingPlayer = nil,
 	isFlinging = false,
 	waitingForKey = nil,
-	gameName = "Desconhecido"
+	gameName = "Desconhecido",
+	closed = false
 }
 
 local CACHE = {
@@ -229,6 +232,7 @@ local function bindKeyText(keyEnum)
 end
 
 local function notify(title, text, duration)
+	if STATE.closed then return end
 	pcall(function()
 		StarterGui:SetCore("SendNotification", {
 			Title = title or "STREET HUB",
@@ -282,7 +286,7 @@ local function copyToClipboard(str)
 end
 
 local function flingPlayer(target)
-	if STATE.isFlinging or not target or target == LocalPlayer then return end
+	if STATE.closed or STATE.isFlinging or not target or target == LocalPlayer then return end
 	local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
 	local targetRoot = target.Character and target.Character:FindFirstChild("HumanoidRootPart")
 	if not myRoot or not targetRoot then
@@ -303,7 +307,7 @@ local function flingPlayer(target)
 		bav.Parent = myRoot
 
 		local t0 = tick()
-		while tick() - t0 < 1.2 do
+		while not STATE.closed and tick() - t0 < 1.2 do
 			if target.Character and target.Character:FindFirstChild("HumanoidRootPart") and myRoot.Parent then
 				myRoot.CFrame = target.Character.HumanoidRootPart.CFrame
 			else
@@ -324,9 +328,10 @@ local function flingPlayer(target)
 end
 
 local function flingAllPlayers()
-	if STATE.isFlinging then return end
+	if STATE.closed or STATE.isFlinging then return end
 	task.spawn(function()
 		for _, plr in ipairs(Players:GetPlayers()) do
+			if STATE.closed then break end
 			if plr ~= LocalPlayer and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
 				flingPlayer(plr)
 				task.wait(1.3)
@@ -357,8 +362,35 @@ local function applyAntiFling(char)
 	end
 end
 
+local function restoreCharacterDefaults()
+	local char = LocalPlayer.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if hum then
+		pcall(function()
+			hum.WalkSpeed = STATE.defaultWalkSpeed or 16
+			if hum.UseJumpPower then
+				hum.JumpPower = STATE.defaultJumpPower or 50
+			else
+				hum.JumpHeight = 7.2
+			end
+		end)
+	end
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if root then
+		pcall(function()
+			for _, obj in ipairs(root:GetChildren()) do
+				if obj:IsA("BodyVelocity") or obj:IsA("BodyAngularVelocity") or obj:IsA("BodyThrust") or obj:IsA("BodyForce") or obj:IsA("LinearVelocity") or obj:IsA("AngularVelocity") then
+					obj:Destroy()
+				end
+			end
+			root.AssemblyLinearVelocity = Vector3.zero
+			root.AssemblyAngularVelocity = Vector3.zero
+		end)
+	end
+end
+
 G.StreetHub_Idled = LocalPlayer.Idled:Connect(function()
-	if STATE.antiAfkEnabled then
+	if not STATE.closed and STATE.antiAfkEnabled then
 		pcall(function()
 			VirtualUser:CaptureController()
 			VirtualUser:ClickButton2(Vector2.new())
@@ -1463,6 +1495,7 @@ local function switchTab(name)
 end
 
 local function animateMenu(open)
+	if STATE.closed then return end
 	if open then
 		UI.MainFrame.Visible = true
 		setMouseBehavior(true)
@@ -1480,7 +1513,7 @@ local function animateMenu(open)
 		})
 		tw:Play()
 		tw.Completed:Connect(function()
-			if UI.MainFrame then UI.MainFrame.Visible = false end
+			if not STATE.closed and UI.MainFrame then UI.MainFrame.Visible = false end
 		end)
 	end
 end
@@ -1531,8 +1564,9 @@ for _, obj in ipairs(Workspace:GetDescendants()) do
 end
 
 G.StreetHub_DescendantConn = Workspace.DescendantAdded:Connect(function(child)
+	if STATE.closed then return end
 	task.wait(0.1)
-	if isValidNPC(child) and not table.find(CACHE.npcs, child) then
+	if not STATE.closed and isValidNPC(child) and not table.find(CACHE.npcs, child) then
 		table.insert(CACHE.npcs, child)
 	end
 end)
@@ -1679,10 +1713,68 @@ local function clearESP()
 	CACHE.espDrawings = {}
 end
 
+local function cleanupAll()
+	if STATE.closed then return end
+	STATE.closed = true
+	STATE.aimbotPlayers = false
+	STATE.isAiming = false
+	STATE.espPlayers = false
+	STATE.espNpc = false
+	STATE.aimbotNpc = false
+	STATE.autoFarm = false
+	STATE.speedEnabled = false
+	STATE.jumpEnabled = false
+	STATE.clickTpEnabled = false
+	STATE.antiFlingEnabled = false
+	STATE.antiAfkEnabled = false
+	STATE.staffAlertEnabled = false
+	STATE.isFlinging = false
+	STATE.waitingForKey = nil
+
+	for _, k in ipairs(connKeys) do
+		if G[k] then
+			pcall(function() G[k]:Disconnect() end)
+			G[k] = nil
+		end
+	end
+
+	pcall(function() simulateRightClick(false) end)
+	pcall(function() setMouseBehavior(false) end)
+
+	if STATE.spectatingPlayer then
+		STATE.spectatingPlayer = nil
+		pcall(function()
+			local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+			if hum then Camera.CameraSubject = hum end
+		end)
+	end
+
+	restoreCharacterDefaults()
+
+	if FOVCircle then
+		pcall(function()
+			FOVCircle.Visible = false
+			FOVCircle:Remove()
+		end)
+		FOVCircle = nil
+	end
+
+	clearESP()
+	table.clear(CACHE.npcs)
+	table.clear(STATE.alertedStaff)
+
+	if UI.ScreenGui then
+		pcall(function() UI.ScreenGui:Destroy() end)
+		UI.ScreenGui = nil
+	end
+	UI.MainFrame = nil
+end
+
 -- ==========================================
 -- LOOPS
 -- ==========================================
 G.StreetHub_Stepped = RunService.Stepped:Connect(function()
+	if STATE.closed then return end
 	local char = LocalPlayer.Character
 	if char then
 		if STATE.antiFlingEnabled and not STATE.isFlinging then
@@ -1700,6 +1792,7 @@ G.StreetHub_Stepped = RunService.Stepped:Connect(function()
 end)
 
 G.StreetHub_Loop = RunService.RenderStepped:Connect(function()
+	if STATE.closed then return end
 	if UI.MainFrame and UI.MainFrame.Visible then
 		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
 		UserInputService.MouseIconEnabled = true
@@ -1803,7 +1896,9 @@ end
 UI.SearchBox:GetPropertyChangedSignal("Text"):Connect(refreshPlayers)
 
 G.StreetHub_PlayerAdded = Players.PlayerAdded:Connect(function(plr)
+	if STATE.closed then return end
 	task.wait(0.2)
+	if STATE.closed then return end
 	refreshPlayers()
 	if STATE.staffAlertEnabled and checkIfStaff(plr) and not STATE.alertedStaff[plr.UserId] then
 		STATE.alertedStaff[plr.UserId] = true
@@ -1812,6 +1907,7 @@ G.StreetHub_PlayerAdded = Players.PlayerAdded:Connect(function(plr)
 end)
 
 G.StreetHub_PlayerRemoving = Players.PlayerRemoving:Connect(function(plr)
+	if STATE.closed then return end
 	if STATE.selectedPlayer == plr then setSelectedPlayer(nil) end
 	if STATE.spectatingPlayer == plr then
 		STATE.spectatingPlayer = nil
@@ -1820,11 +1916,19 @@ G.StreetHub_PlayerRemoving = Players.PlayerRemoving:Connect(function(plr)
 		end
 	end
 	task.wait(0.1)
-	refreshPlayers()
+	if not STATE.closed then refreshPlayers() end
 end)
 
-UI.SpeedToggle.MouseButton1Click:Connect(function() STATE.speedEnabled = not STATE.speedEnabled; updateUI(); saveConfig() end)
-UI.JumpToggle.MouseButton1Click:Connect(function() STATE.jumpEnabled = not STATE.jumpEnabled; updateUI(); saveConfig() end)
+UI.SpeedToggle.MouseButton1Click:Connect(function()
+	STATE.speedEnabled = not STATE.speedEnabled
+	if not STATE.speedEnabled then restoreCharacterDefaults() end
+	updateUI(); saveConfig()
+end)
+UI.JumpToggle.MouseButton1Click:Connect(function()
+	STATE.jumpEnabled = not STATE.jumpEnabled
+	if not STATE.jumpEnabled then restoreCharacterDefaults() end
+	updateUI(); saveConfig()
+end)
 UI.ClickTpToggle.MouseButton1Click:Connect(function() STATE.clickTpEnabled = not STATE.clickTpEnabled; updateUI(); saveConfig() end)
 UI.AntiFlingToggle.MouseButton1Click:Connect(function() STATE.antiFlingEnabled = not STATE.antiFlingEnabled; updateUI(); saveConfig() end)
 UI.AfkToggle.MouseButton1Click:Connect(function() STATE.antiAfkEnabled = not STATE.antiAfkEnabled; updateUI(); saveConfig() end)
@@ -1927,6 +2031,7 @@ UI.AimNpcKeyBtn.MouseButton1Click:Connect(function() STATE.waitingForKey = "aimN
 UI.MinimizeBtn.MouseButton1Click:Connect(function() animateMenu(false) end)
 
 G.StreetHub_InputBegan = UserInputService.InputBegan:Connect(function(inp, gp)
+	if STATE.closed then return end
 	if STATE.waitingForKey and inp.UserInputType == Enum.UserInputType.Keyboard then
 		local k = STATE.waitingForKey
 		if k == "aim" then STATE.aimKey = inp.KeyCode
@@ -1959,34 +2064,29 @@ G.StreetHub_InputBegan = UserInputService.InputBegan:Connect(function(inp, gp)
 		if not STATE.espPlayers then clearESP() end
 		updateUI(); saveConfig()
 	elseif inp.KeyCode == STATE.npcAimKey then STATE.aimbotNpc = not STATE.aimbotNpc; updateUI(); saveConfig()
-	elseif STATE.speedKey and inp.KeyCode == STATE.speedKey then STATE.speedEnabled = not STATE.speedEnabled; updateUI(); saveConfig()
-	elseif STATE.jumpKey and inp.KeyCode == STATE.jumpKey then STATE.jumpEnabled = not STATE.jumpEnabled; updateUI(); saveConfig()
+	elseif STATE.speedKey and inp.KeyCode == STATE.speedKey then
+		STATE.speedEnabled = not STATE.speedEnabled
+		if not STATE.speedEnabled then restoreCharacterDefaults() end
+		updateUI(); saveConfig()
+	elseif STATE.jumpKey and inp.KeyCode == STATE.jumpKey then
+		STATE.jumpEnabled = not STATE.jumpEnabled
+		if not STATE.jumpEnabled then restoreCharacterDefaults() end
+		updateUI(); saveConfig()
 	elseif STATE.antiFlingKey and inp.KeyCode == STATE.antiFlingKey then STATE.antiFlingEnabled = not STATE.antiFlingEnabled; updateUI(); saveConfig()
 	elseif STATE.antiAfkKey and inp.KeyCode == STATE.antiAfkKey then STATE.antiAfkEnabled = not STATE.antiAfkEnabled; updateUI(); saveConfig()
 	elseif STATE.staffAlertKey and inp.KeyCode == STATE.staffAlertKey then STATE.staffAlertEnabled = not STATE.staffAlertEnabled; updateUI(); saveConfig()
-	elseif inp.KeyCode == CFG.menuKey then
+	elseif inp.KeyCode == CFG.menuKey and UI.MainFrame then
 		animateMenu(not UI.MainFrame.Visible)
 	end
 end)
 
 G.StreetHub_InputEnded = UserInputService.InputEnded:Connect(function(inp)
+	if STATE.closed then return end
 	if inp.UserInputType == Enum.UserInputType.MouseButton2 then STATE.isAiming = false end
 end)
 
 UI.CloseBtn.MouseButton1Click:Connect(function()
-	pcall(function()
-		simulateRightClick(false)
-		setMouseBehavior(false)
-		if STATE.spectatingPlayer and LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid") then
-			Camera.CameraSubject = LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
-		end
-		for _, k in ipairs(connKeys) do
-			if G[k] then pcall(function() G[k]:Disconnect() end); G[k] = nil end
-		end
-		if FOVCircle then FOVCircle:Remove() end
-		clearESP()
-		UI.ScreenGui:Destroy()
-	end)
+	cleanupAll()
 end)
 
 -- Inicialização
