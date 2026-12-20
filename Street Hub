@@ -183,7 +183,7 @@ local CFG = {
 	generalTransparency = 0,
 	language = "PT",
 	espColorIndex = 1,
-	allyEspColor = Color3.fromRGB(60, 150, 255),
+	allyEspColor = Color3.fromRGB(52, 211, 153),
 	friendEspColor = Color3.fromRGB(52, 211, 153),
 	menuKey = Enum.KeyCode.RightShift
 }
@@ -195,6 +195,9 @@ local STATE = {
 	espPlayers = false,
 	wallCheck = true,
 	teamCheck = true,
+	recognizeTeam = true,
+	espShowAllies = true,
+	aimSmooth = 1.0, -- 1.0 = instantâneo, 0.05..0.99 = suave
 	showFovPvp = true,
 	aimKey = Enum.KeyCode.V,
 	espKey = Enum.KeyCode.X,
@@ -330,6 +333,12 @@ local LANG = {
 		wallCheck = "WallCheck", visibleOnly = "APENAS VISÍVEL", throughWall = "ATRAVESSA PAREDE",
 		teamCheck = "Checar Aliados", espColorLabel = "Cor ESP",
 		showFovLabel = "Visual FOV",
+		recognizeTeamLabel = "Recognize Team / Squad",
+		recognizeTeamDesc = "Skips Aimbot and turns ESP green for teammates/squad members.",
+		recognizeTeamLabel = "Reconhecer Time / Equipe",
+		recognizeTeamDesc = "Ignora no Aimbot e deixa o ESP verde para quem está no mesmo time/equipe.",
+		espShowAlliesLabel = "Mostrar Aliados no ESP",
+		aimSmoothLabel = "Smooth / Suavização:",
 		friendListSection = "Aliados & Friend List — Tirar do Modo Aliado / Gerenciar",
 		addedFriendsLbl = "Aliados Atuais (Clique p/ Tirar):",
 		removeFriendBtn = "Tirar",
@@ -367,6 +376,8 @@ local LANG = {
 		wallCheck = "WallCheck", visibleOnly = "VISIBLE ONLY", throughWall = "WALLBANG",
 		teamCheck = "Team Check", espColorLabel = "ESP Color",
 		showFovLabel = "Visual FOV",
+		espShowAlliesLabel = "Show Allies in ESP",
+		aimSmoothLabel = "Aimbot Smooth:",
 		friendListSection = "Allies & Friend List — Remove from Ally Mode / Manage",
 		addedFriendsLbl = "Current Allies (Click to Remove):",
 		removeFriendBtn = "Remove",
@@ -542,6 +553,41 @@ local function isFriend(player)
 	return ok and res == true
 end
 
+local TEAM_ATTR_KEYS = { "team", "equipe", "squad", "faction", "crew", "gang", "clan", "side" }
+
+local function extractTeamTagFromInstance(inst)
+	if not inst then return nil end
+	local found = {}
+	pcall(function()
+		for k, v in pairs(inst:GetAttributes()) do
+			local low = string.lower(tostring(k))
+			for _, key in ipairs(TEAM_ATTR_KEYS) do
+				if low == key or string.find(low, key, 1, true) then
+					if v ~= nil and tostring(v) ~= "" then
+						table.insert(found, low .. "=" .. string.lower(tostring(v)))
+					end
+				end
+			end
+		end
+	end)
+	pcall(function()
+		local ls = inst:FindFirstChild("leaderstats")
+		if ls then
+			for _, st in ipairs(ls:GetChildren()) do
+				local low = string.lower(st.Name)
+				if low == "team" or low == "equipe" or low == "squad" or low == "faction" or low == "crew" then
+					table.insert(found, "ls:" .. string.lower(tostring(st.Value)))
+				end
+			end
+		end
+	end)
+	if #found > 0 then
+		table.sort(found)
+		return table.concat(found, "|")
+	end
+	return nil
+end
+
 local function isSameTeam(player)
 	if not player or player == LocalPlayer then return false end
 	local okTeam, sameTeam = pcall(function()
@@ -555,14 +601,29 @@ local function isSameTeam(player)
 		end
 		return false
 	end)
-	return okColor and sameColor
+	if okColor and sameColor then return true end
+	local myTag = extractTeamTagFromInstance(LocalPlayer)
+	local theirTag = extractTeamTagFromInstance(player)
+	if myTag and theirTag and myTag == theirTag then return true end
+	local okHl, sameHl = pcall(function()
+		local myChar = LocalPlayer.Character
+		local theirChar = player.Character
+		if not myChar or not theirChar then return false end
+		local myHl = myChar:FindFirstChildOfClass("Highlight")
+		local theirHl = theirChar:FindFirstChildOfClass("Highlight")
+		if myHl and theirHl and myHl.Enabled and theirHl.Enabled then
+			return myHl.FillColor == theirHl.FillColor
+		end
+		return false
+	end)
+	return okHl and sameHl
 end
 
 local function isAlly(player)
 	if not player or player == LocalPlayer then return false end
 	if isRemovedFromAlly(player) then return false end
 	if isFriend(player) then return true end
-	if STATE.teamCheck and isSameTeam(player) then return true end
+	if STATE.recognizeTeam and STATE.teamCheck and isSameTeam(player) then return true end
 	return false
 end
 
@@ -1351,7 +1412,7 @@ end
 
 UI.Pages = {
 	Home = makePage(495),
-	PvP = makePage(595),
+	PvP = makePage(740),
 	Farm = makePage(320),
 	Settings = makePage(420),
 	Help = makePage(460),
@@ -1829,15 +1890,111 @@ UI.PvpFovLbl.Parent = UI.PvpFovCard
 
 UI.PvpFovToggle, UI.setPvpFovToggle = makeToggle(UI.PvpFovCard, UDim2.new(1, -50, 0.5, -11), STATE.showFovPvp)
 
-UI.FovBox, UI.FovLbl = makeInputRow(UI.Pages.PvP, UDim2.new(0, 0, 0, 210), "180", L("fovRadius"))
-UI.AimDistBox, UI.AimDistLbl = makeInputRow(UI.Pages.PvP, UDim2.new(0, 0, 0, 244), "400", L("aimDist"))
-UI.EspDistBox, UI.EspDistLbl = makeInputRow(UI.Pages.PvP, UDim2.new(0, 0, 0, 278), "600", L("espDist"))
+UI.RecognizeTeamCard = Instance.new("Frame")
+UI.RecognizeTeamCard.Size = UDim2.new(1, 0, 0, 50)
+UI.RecognizeTeamCard.Position = UDim2.new(0, 0, 0, 208)
+UI.RecognizeTeamCard.BackgroundColor3 = THEME.Card
+UI.RecognizeTeamCard.ZIndex = 3
+UI.RecognizeTeamCard.Parent = UI.Pages.PvP
+corner(UI.RecognizeTeamCard, 11)
+stroke(UI.RecognizeTeamCard, THEME.Green, 1.1, 0.35)
 
-UI.FriendHeader = makeHeader(UI.Pages.PvP, L("friendListSection"), 316)
+local rtAccentBar = Instance.new("Frame")
+rtAccentBar.Size = UDim2.new(0, 4, 1, -14)
+rtAccentBar.Position = UDim2.new(0, 8, 0, 7)
+rtAccentBar.BackgroundColor3 = THEME.Green
+rtAccentBar.BorderSizePixel = 0
+rtAccentBar.ZIndex = 4
+rtAccentBar.Parent = UI.RecognizeTeamCard
+corner(rtAccentBar, 99)
+
+UI.RecognizeTeamLbl = Instance.new("TextLabel")
+UI.RecognizeTeamLbl.Size = UDim2.new(0.78, -20, 0, 18)
+UI.RecognizeTeamLbl.Position = UDim2.new(0, 20, 0, 7)
+UI.RecognizeTeamLbl.BackgroundTransparency = 1
+UI.RecognizeTeamLbl.Text = L("recognizeTeamLabel")
+UI.RecognizeTeamLbl.TextColor3 = THEME.Text
+UI.RecognizeTeamLbl.Font = Enum.Font.GothamBold
+UI.RecognizeTeamLbl.TextSize = 12
+UI.RecognizeTeamLbl.TextXAlignment = Enum.TextXAlignment.Left
+UI.RecognizeTeamLbl.ZIndex = 4
+UI.RecognizeTeamLbl.Parent = UI.RecognizeTeamCard
+
+UI.RecognizeTeamDesc = Instance.new("TextLabel")
+UI.RecognizeTeamDesc.Size = UDim2.new(0.82, -20, 0, 16)
+UI.RecognizeTeamDesc.Position = UDim2.new(0, 20, 0, 26)
+UI.RecognizeTeamDesc.BackgroundTransparency = 1
+UI.RecognizeTeamDesc.Text = L("recognizeTeamDesc")
+UI.RecognizeTeamDesc.TextColor3 = THEME.TextMuted
+UI.RecognizeTeamDesc.Font = Enum.Font.Gotham
+UI.RecognizeTeamDesc.TextSize = 10
+UI.RecognizeTeamDesc.TextXAlignment = Enum.TextXAlignment.Left
+UI.RecognizeTeamDesc.TextTruncate = Enum.TextTruncate.AtEnd
+UI.RecognizeTeamDesc.ZIndex = 4
+UI.RecognizeTeamDesc.Parent = UI.RecognizeTeamCard
+
+UI.RecognizeTeamToggle, UI.setRecognizeTeamToggle = makeToggle(UI.RecognizeTeamCard, UDim2.new(1, -50, 0.5, -11), STATE.recognizeTeam)
+
+UI.EspShowAlliesCard = Instance.new("Frame")
+UI.EspShowAlliesCard.Size = UDim2.new(1, 0, 0, 36)
+UI.EspShowAlliesCard.Position = UDim2.new(0, 0, 0, 264)
+UI.EspShowAlliesCard.BackgroundColor3 = THEME.Card
+UI.EspShowAlliesCard.ZIndex = 3
+UI.EspShowAlliesCard.Parent = UI.Pages.PvP
+corner(UI.EspShowAlliesCard, 11)
+stroke(UI.EspShowAlliesCard, THEME.Stroke, 1, 0.3)
+
+UI.EspShowAlliesLbl = Instance.new("TextLabel")
+UI.EspShowAlliesLbl.Size = UDim2.new(0.7, 0, 1, 0)
+UI.EspShowAlliesLbl.Position = UDim2.new(0, 12, 0, 0)
+UI.EspShowAlliesLbl.BackgroundTransparency = 1
+UI.EspShowAlliesLbl.Text = L("espShowAlliesLabel")
+UI.EspShowAlliesLbl.TextColor3 = THEME.Text
+UI.EspShowAlliesLbl.Font = Enum.Font.GothamSemibold
+UI.EspShowAlliesLbl.TextSize = 12
+UI.EspShowAlliesLbl.TextXAlignment = Enum.TextXAlignment.Left
+UI.EspShowAlliesLbl.ZIndex = 4
+UI.EspShowAlliesLbl.Parent = UI.EspShowAlliesCard
+
+UI.EspShowAlliesToggle, UI.setEspShowAlliesToggle = makeToggle(UI.EspShowAlliesCard, UDim2.new(1, -50, 0.5, -11), STATE.espShowAllies)
+
+UI.SmoothCard = Instance.new("Frame")
+UI.SmoothCard.Size = UDim2.new(1, 0, 0, 44)
+UI.SmoothCard.Position = UDim2.new(0, 0, 0, 306)
+UI.SmoothCard.BackgroundColor3 = THEME.Card
+UI.SmoothCard.ZIndex = 3
+UI.SmoothCard.Parent = UI.Pages.PvP
+corner(UI.SmoothCard, 11)
+stroke(UI.SmoothCard, THEME.Stroke, 1, 0.3)
+
+UI.SmoothLbl = Instance.new("TextLabel")
+UI.SmoothLbl.Size = UDim2.new(0.7, 0, 0, 20)
+UI.SmoothLbl.Position = UDim2.new(0, 12, 0, 4)
+UI.SmoothLbl.BackgroundTransparency = 1
+UI.SmoothLbl.Text = L("aimSmoothLabel") .. " " .. string.format("%.2f", STATE.aimSmooth)
+UI.SmoothLbl.TextColor3 = THEME.Text
+UI.SmoothLbl.Font = Enum.Font.GothamSemibold
+UI.SmoothLbl.TextSize = 12
+UI.SmoothLbl.TextXAlignment = Enum.TextXAlignment.Left
+UI.SmoothLbl.ZIndex = 4
+UI.SmoothLbl.Parent = UI.SmoothCard
+
+UI.setSmoothSlider = makeSlider(UI.SmoothCard, UDim2.new(0, 12, 0, 29), 560, 5, 100, math.floor(STATE.aimSmooth * 100), function(v)
+	STATE.aimSmooth = v / 100
+	if UI.SmoothLbl then
+		UI.SmoothLbl.Text = L("aimSmoothLabel") .. " " .. string.format("%.2f", STATE.aimSmooth)
+	end
+end)
+
+UI.FovBox, UI.FovLbl = makeInputRow(UI.Pages.PvP, UDim2.new(0, 0, 0, 358), "180", L("fovRadius"))
+UI.AimDistBox, UI.AimDistLbl = makeInputRow(UI.Pages.PvP, UDim2.new(0, 0, 0, 392), "400", L("aimDist"))
+UI.EspDistBox, UI.EspDistLbl = makeInputRow(UI.Pages.PvP, UDim2.new(0, 0, 0, 426), "600", L("espDist"))
+
+UI.FriendHeader = makeHeader(UI.Pages.PvP, L("friendListSection"), 464)
 
 local FriendPanel = Instance.new("Frame")
 FriendPanel.Size = UDim2.new(1, 0, 0, 244)
-FriendPanel.Position = UDim2.new(0, 0, 0, 340)
+FriendPanel.Position = UDim2.new(0, 0, 0, 488)
 FriendPanel.BackgroundColor3 = THEME.Card
 FriendPanel.ZIndex = 3
 FriendPanel.Parent = UI.Pages.PvP
@@ -2307,6 +2464,9 @@ saveConfig = function()
 				espPlayers = STATE.espPlayers,
 				wallCheck = STATE.wallCheck,
 				teamCheck = STATE.teamCheck,
+				recognizeTeam = STATE.recognizeTeam,
+				espShowAllies = STATE.espShowAllies,
+				aimSmooth = STATE.aimSmooth,
 				aimKey = getBindName(STATE.aimKey),
 				espKey = getBindName(STATE.espKey),
 				espNpc = STATE.espNpc,
@@ -2358,6 +2518,9 @@ loadConfig = function(profileName)
 				if d.espPlayers ~= nil then STATE.espPlayers = d.espPlayers end
 				if d.wallCheck ~= nil then STATE.wallCheck = d.wallCheck end
 				if d.teamCheck ~= nil then STATE.teamCheck = d.teamCheck end
+				if d.recognizeTeam ~= nil then STATE.recognizeTeam = d.recognizeTeam end
+				if d.espShowAllies ~= nil then STATE.espShowAllies = d.espShowAllies end
+				if d.aimSmooth ~= nil then STATE.aimSmooth = math.clamp(tonumber(d.aimSmooth) or 1.0, 0.05, 1.0) end
 				STATE.aimKey = parseBindFromName(d.aimKey) or STATE.aimKey
 				STATE.espKey = parseBindFromName(d.espKey) or STATE.espKey
 				if d.espNpc ~= nil then STATE.espNpc = d.espNpc end
@@ -2481,6 +2644,16 @@ updateUI = function()
 
 	UI.PvpFovLbl.Text = L("showFovLabel") .. " (PvP)"
 	UI.setPvpFovToggle(STATE.showFovPvp)
+
+	UI.RecognizeTeamLbl.Text = L("recognizeTeamLabel")
+	UI.RecognizeTeamDesc.Text = L("recognizeTeamDesc")
+	UI.setRecognizeTeamToggle(STATE.recognizeTeam)
+
+	UI.EspShowAlliesLbl.Text = L("espShowAlliesLabel")
+	UI.setEspShowAlliesToggle(STATE.espShowAllies)
+
+	UI.SmoothLbl.Text = L("aimSmoothLabel") .. " " .. string.format("%.2f", STATE.aimSmooth)
+	UI.setSmoothSlider(math.floor(STATE.aimSmooth * 100))
 
 	UI.FovLbl.Text = L("fovRadius")
 	UI.AimDistLbl.Text = L("aimDist")
@@ -2849,12 +3022,26 @@ G.StreetHub_Loop = RunService.RenderStepped:Connect(function()
 
 	if STATE.aimbotPlayers and STATE.isAiming then
 		local h = getBestPlayerTarget()
-		if h then Camera.CFrame = CFrame.new(Camera.CFrame.Position, h.Position) end
+		if h then
+			local targetCF = CFrame.new(Camera.CFrame.Position, h.Position)
+			if STATE.aimSmooth < 1 then
+				Camera.CFrame = Camera.CFrame:Lerp(targetCF, STATE.aimSmooth)
+			else
+				Camera.CFrame = targetCF
+			end
+		end
 	end
 
 	if STATE.aimbotNpc and STATE.isAiming then
 		local h = getBestNpcTarget()
-		if h then Camera.CFrame = CFrame.new(Camera.CFrame.Position, h.Position) end
+		if h then
+			local targetCF = CFrame.new(Camera.CFrame.Position, h.Position)
+			if STATE.aimSmooth < 1 then
+				Camera.CFrame = Camera.CFrame:Lerp(targetCF, STATE.aimSmooth)
+			else
+				Camera.CFrame = targetCF
+			end
+		end
 	end
 
 	if STATE.autoFarm and myRoot then
@@ -2892,12 +3079,16 @@ G.StreetHub_Loop = RunService.RenderStepped:Connect(function()
 					if dist <= maxEspD then
 						local isD = isDownedOrDead(pChar, hum)
 						local ally = isAlly(plr)
-						local friend = ally and isFriend(plr)
-						local col = isD and Color3.fromRGB(130, 130, 130)
-							or (friend and CFG.friendEspColor or (ally and CFG.allyEspColor or enemyC))
-						local tag = friend and "[FRD] " or (ally and "[ALL] " or "")
-						setHL(pChar, true, col)
-						setESPText(pChar, tag .. plr.DisplayName, string.format("@%s [%dm]", plr.Name, math.floor(dist)), col, true)
+						if ally and not STATE.espShowAllies then
+							setHL(pChar, false); setESPText(pChar, "", "", Color3.new(), false)
+						else
+							local friend = ally and isFriend(plr)
+							local col = isD and Color3.fromRGB(130, 130, 130)
+								or (friend and CFG.friendEspColor or (ally and CFG.allyEspColor or enemyC))
+							local tag = friend and "[FRD] " or (ally and (isSameTeam(plr) and "[TEAM] " or "[ALL] ") or "")
+							setHL(pChar, true, col)
+							setESPText(pChar, tag .. plr.DisplayName, string.format("@%s [%dm]", plr.Name, math.floor(dist)), col, true)
+						end
 					else
 						setHL(pChar, false); setESPText(pChar, "", "", Color3.new(), false)
 					end
@@ -3182,6 +3373,19 @@ UI.PvpFovToggle.MouseButton1Click:Connect(function()
 	STATE.showFovPvp = not STATE.showFovPvp
 	updateUI(); saveConfig()
 	pushFeedback(L("showFovLabel") .. " (PvP): " .. (STATE.showFovPvp and "ON" or "OFF"), STATE.showFovPvp and THEME.Green or THEME.Red, 2.2)
+end)
+
+UI.RecognizeTeamToggle.MouseButton1Click:Connect(function()
+	STATE.recognizeTeam = not STATE.recognizeTeam
+	updateUI(); refreshFriendList(); refreshPlayers(); saveConfig()
+	pushFeedback(L("recognizeTeamLabel") .. ": " .. (STATE.recognizeTeam and "ON" or "OFF"), STATE.recognizeTeam and THEME.Green or THEME.Red, 2.2)
+end)
+
+UI.EspShowAlliesToggle.MouseButton1Click:Connect(function()
+	STATE.espShowAllies = not STATE.espShowAllies
+	if not STATE.espShowAllies then clearESP() end
+	updateUI(); saveConfig()
+	pushFeedback(L("espShowAlliesLabel") .. ": " .. (STATE.espShowAllies and "ON" or "OFF"), STATE.espShowAllies and THEME.Green or THEME.Red, 2.2)
 end)
 
 UI.EspNpcBtn.MouseButton1Click:Connect(function()
