@@ -197,7 +197,7 @@ local STATE = {
 	teamCheck = true,
 	recognizeTeam = true,
 	espShowAllies = true,
-	aimSmooth = 1.0, -- 1.0 = instantâneo, 0.05..0.99 = suave
+	aimSmooth = 5, -- 1 = instantâneo (sem suavização), 2..20 = quanto maior, mais suave
 	showFovPvp = true,
 	aimKey = Enum.KeyCode.V,
 	espKey = Enum.KeyCode.X,
@@ -338,7 +338,7 @@ local LANG = {
 		recognizeTeamLabel = "Reconhecer Time / Equipe",
 		recognizeTeamDesc = "Ignora no Aimbot e deixa o ESP verde para quem está no mesmo time/equipe.",
 		espShowAlliesLabel = "Mostrar Aliados no ESP",
-		aimSmoothLabel = "Smooth / Suavização:",
+		aimSmoothLabel = "Smooth (1=Snap, 20=Suave):",
 		friendListSection = "Aliados & Friend List — Tirar do Modo Aliado / Gerenciar",
 		addedFriendsLbl = "Aliados Atuais (Clique p/ Tirar):",
 		removeFriendBtn = "Tirar",
@@ -377,7 +377,7 @@ local LANG = {
 		teamCheck = "Team Check", espColorLabel = "ESP Color",
 		showFovLabel = "Visual FOV",
 		espShowAlliesLabel = "Show Allies in ESP",
-		aimSmoothLabel = "Aimbot Smooth:",
+		aimSmoothLabel = "Smooth (1=Snap, 20=Smooth):",
 		friendListSection = "Allies & Friend List — Remove from Ally Mode / Manage",
 		addedFriendsLbl = "Current Allies (Click to Remove):",
 		removeFriendBtn = "Remove",
@@ -1971,7 +1971,7 @@ UI.SmoothLbl = Instance.new("TextLabel")
 UI.SmoothLbl.Size = UDim2.new(0.7, 0, 0, 20)
 UI.SmoothLbl.Position = UDim2.new(0, 12, 0, 4)
 UI.SmoothLbl.BackgroundTransparency = 1
-UI.SmoothLbl.Text = L("aimSmoothLabel") .. " " .. string.format("%.2f", STATE.aimSmooth)
+UI.SmoothLbl.Text = L("aimSmoothLabel") .. " " .. tostring(STATE.aimSmooth)
 UI.SmoothLbl.TextColor3 = THEME.Text
 UI.SmoothLbl.Font = Enum.Font.GothamSemibold
 UI.SmoothLbl.TextSize = 12
@@ -1979,10 +1979,10 @@ UI.SmoothLbl.TextXAlignment = Enum.TextXAlignment.Left
 UI.SmoothLbl.ZIndex = 4
 UI.SmoothLbl.Parent = UI.SmoothCard
 
-UI.setSmoothSlider = makeSlider(UI.SmoothCard, UDim2.new(0, 12, 0, 29), 560, 5, 100, math.floor(STATE.aimSmooth * 100), function(v)
-	STATE.aimSmooth = v / 100
+UI.setSmoothSlider = makeSlider(UI.SmoothCard, UDim2.new(0, 12, 0, 29), 560, 1, 20, STATE.aimSmooth, function(v)
+	STATE.aimSmooth = v
 	if UI.SmoothLbl then
-		UI.SmoothLbl.Text = L("aimSmoothLabel") .. " " .. string.format("%.2f", STATE.aimSmooth)
+		UI.SmoothLbl.Text = L("aimSmoothLabel") .. " " .. tostring(STATE.aimSmooth)
 	end
 end)
 
@@ -2520,7 +2520,14 @@ loadConfig = function(profileName)
 				if d.teamCheck ~= nil then STATE.teamCheck = d.teamCheck end
 				if d.recognizeTeam ~= nil then STATE.recognizeTeam = d.recognizeTeam end
 				if d.espShowAllies ~= nil then STATE.espShowAllies = d.espShowAllies end
-				if d.aimSmooth ~= nil then STATE.aimSmooth = math.clamp(tonumber(d.aimSmooth) or 1.0, 0.05, 1.0) end
+				if d.aimSmooth ~= nil then
+					local s = tonumber(d.aimSmooth) or 5
+					if s <= 1 then
+						-- converte valor antigo (0.05..1.0) para escala 1..20
+						s = (s >= 0.99) and 1 or math.clamp(math.floor(1 / math.max(s, 0.05) + 0.5), 1, 20)
+					end
+					STATE.aimSmooth = math.clamp(math.floor(s + 0.5), 1, 20)
+				end
 				STATE.aimKey = parseBindFromName(d.aimKey) or STATE.aimKey
 				STATE.espKey = parseBindFromName(d.espKey) or STATE.espKey
 				if d.espNpc ~= nil then STATE.espNpc = d.espNpc end
@@ -2652,8 +2659,8 @@ updateUI = function()
 	UI.EspShowAlliesLbl.Text = L("espShowAlliesLabel")
 	UI.setEspShowAlliesToggle(STATE.espShowAllies)
 
-	UI.SmoothLbl.Text = L("aimSmoothLabel") .. " " .. string.format("%.2f", STATE.aimSmooth)
-	UI.setSmoothSlider(math.floor(STATE.aimSmooth * 100))
+	UI.SmoothLbl.Text = L("aimSmoothLabel") .. " " .. tostring(STATE.aimSmooth)
+	UI.setSmoothSlider(STATE.aimSmooth)
 
 	UI.FovLbl.Text = L("fovRadius")
 	UI.AimDistLbl.Text = L("aimDist")
@@ -2985,7 +2992,7 @@ G.StreetHub_Stepped = RunService.Stepped:Connect(function()
 	end
 end)
 
-G.StreetHub_Loop = RunService.RenderStepped:Connect(function()
+G.StreetHub_Loop = RunService.RenderStepped:Connect(function(dt)
 	if isDestroying then return end
 
 	if UI.MainFrame and UI.MainFrame.Visible then
@@ -3020,28 +3027,27 @@ G.StreetHub_Loop = RunService.RenderStepped:Connect(function()
 		end
 	end
 
+	local function applySmoothAim(targetPos)
+		local targetCF = CFrame.new(Camera.CFrame.Position, targetPos)
+		local smoothVal = math.clamp(tonumber(STATE.aimSmooth) or 1, 1, 20)
+		if smoothVal <= 1 then
+			Camera.CFrame = targetCF
+		else
+			local safeDt = math.clamp(dt or (1 / 60), 1 / 240, 0.1)
+			local speed = 26 / smoothVal -- maior smooth = menor velocidade = mais suave
+			local alpha = math.clamp(1 - math.exp(-speed * safeDt), 0.01, 1)
+			Camera.CFrame = Camera.CFrame:Lerp(targetCF, alpha)
+		end
+	end
+
 	if STATE.aimbotPlayers and STATE.isAiming then
 		local h = getBestPlayerTarget()
-		if h then
-			local targetCF = CFrame.new(Camera.CFrame.Position, h.Position)
-			if STATE.aimSmooth < 1 then
-				Camera.CFrame = Camera.CFrame:Lerp(targetCF, STATE.aimSmooth)
-			else
-				Camera.CFrame = targetCF
-			end
-		end
+		if h then applySmoothAim(h.Position) end
 	end
 
 	if STATE.aimbotNpc and STATE.isAiming then
 		local h = getBestNpcTarget()
-		if h then
-			local targetCF = CFrame.new(Camera.CFrame.Position, h.Position)
-			if STATE.aimSmooth < 1 then
-				Camera.CFrame = Camera.CFrame:Lerp(targetCF, STATE.aimSmooth)
-			else
-				Camera.CFrame = targetCF
-			end
-		end
+		if h then applySmoothAim(h.Position) end
 	end
 
 	if STATE.autoFarm and myRoot then
