@@ -1,12 +1,13 @@
 -- ============================================================================
--- STREET HUB - VERSÃO ATUALIZADA (v2)
+-- STREET HUB - VERSÃO ATUALIZADA (v2.1 - ALIADOS REMOVÍVEIS NO PVP)
 -- Alterações aplicadas:
 -- 1. Mouse reconhecido nos seletores de tecla (MB1, MB2, MB3) sem conflito com clique.
 -- 2. Reset real de WalkSpeed / JumpPower / JumpHeight ao desativar Speed e Jump.
 -- 3. Feedback unificado: removido aviso duplicado (StarterGui:SetCore) no canto inferior direito;
 --    quando o feedback está OFF, nada aparece e o aviso ativo some na hora.
 -- 4. Sistema de ESC corrigido: nunca grava/exibe "Escape", sempre limpa para N/A (nil).
--- 5. Friend List na aba PvP atualizada com lista dinâmica dos jogadores do servidor atual.
+-- 5. Friend List & Aliados na aba PvP: aliados/amigos vêm por padrão, mas podem ser
+--    removidos do modo aliado (e restaurados) a qualquer momento.
 -- ============================================================================
 
 local Players = game:GetService("Players")
@@ -198,6 +199,7 @@ local STATE = {
 	aimKey = Enum.KeyCode.V,
 	espKey = Enum.KeyCode.X,
 	friendList = {}, -- [string(UserId)] = { Name = string, UserId = number }
+	removedAllies = {}, -- [string(UserId)] = { Name = string, UserId = number }
 
 	-- Farm NPC
 	espNpc = false,
@@ -222,7 +224,7 @@ local STATE = {
 	infiniteJumpKey = nil,
 
 	clickTpEnabled = false,
-	clickTpKeys = { Enum.KeyCode.LeftControl }, -- 1 ou 2 teclas/botões do mouse (ou vazio se limpo com ESC)
+	clickTpKeys = { Enum.KeyCode.LeftControl },
 
 	antiFlingEnabled = true,
 	antiFlingKey = nil,
@@ -232,7 +234,7 @@ local STATE = {
 	antiAfkKey = nil,
 
 	staffAlertEnabled = false,
-	staffAutoDisconnect = false, -- Desativado por padrão
+	staffAutoDisconnect = false,
 	alertedStaff = {},
 	disconnectingForStaff = false,
 
@@ -240,9 +242,9 @@ local STATE = {
 	selectedPlayer = nil,
 	spectatingPlayer = nil,
 	isFlinging = false,
-	waitingForKey = nil, -- { target = string, startTime = number, collected = {} }
+	waitingForKey = nil,
 	feedbackEnabled = true,
-	vipActive = false, -- Preparado para função futura (ON apenas se tiver VIP)
+	vipActive = false,
 	gameName = "Desconhecido"
 }
 
@@ -328,9 +330,10 @@ local LANG = {
 		wallCheck = "WallCheck", visibleOnly = "APENAS VISÍVEL", throughWall = "ATRAVESSA PAREDE",
 		teamCheck = "Checar Aliados", espColorLabel = "Cor ESP",
 		showFovLabel = "Visual FOV",
-		friendListSection = "Friend List — Jogadores do Servidor (ESP Verde / Sem Aimbot)",
-		addedFriendsLbl = "Amigos Adicionados:",
-		removeFriendBtn = "Remover",
+		friendListSection = "Aliados & Friend List — Tirar do Modo Aliado / Gerenciar",
+		addedFriendsLbl = "Aliados Atuais (Clique p/ Tirar):",
+		removeFriendBtn = "Tirar",
+		restoreAllyBtn = "Aliar",
 		fovRadius = "Raio FOV (Pixels):", aimDist = "Distância Aimbot (m):", espDist = "Distância ESP (m):",
 		espNpc = "ESP NPCs", aimNpc = "Aimbot NPC", aimNpcKey = "Tecla Aimbot NPC", autoFarm = "Auto Farm",
 		npcFov = "Raio FOV NPC:", npcDist = "Distância NPC (m):",
@@ -343,7 +346,7 @@ local LANG = {
 		settingsSectionTheme = "Aparência & Wallpaper",
 		vipLabel = "VIP", accountDaysPrefix = "Dias da conta: ",
 		guideTitle = "Guia Completo — Como Usar o Street Hub:",
-		guideText = "• Abrir / Fechar Hub: Pressione [RightShift] com animação suave.\n• Teclas, Mouse & ESC: Clique em qualquer botão de tecla e aperte teclado ou botão do mouse (MB1/MB2/MB3); apertar [ESC] limpa a tecla para [N/A].\n• Click TP Customizável: Escolha de 1 a 2 teclas/botões + Clique (ex.: Ctrl+Click ou F+S+Click) ou aperte [ESC] para deixar [N/A].\n• Speed / Jump / Inf Jump: Ao desativar Speed ou Jump, os valores voltam imediatamente ao padrão do jogo.\n• Staff Alert & Auto-Disconnect: 'Avisar Staff' envia aviso único (sem duplicata) quando staff entra; 'Desconectar Staff' vem OFF por padrão e desconecta ao detectar staff quando ligado.\n• Anti-Fling Otimizado: Protege contra fling sem travar o FPS.\n• Friend List no PvP: Escolha direto na lista de jogadores do servidor; amigos ficam em VERDE no ESP e são ignorados pelo Aimbot.\n• Visual FOV: Ligue ou desligue o círculo FOV pela switch em [PvP] e [Farm NPC].\n• Feedback & Limpeza: Controle o feedback em [Ajustes]. Ao clicar em [X], o hub faz limpeza total.",
+		guideText = "• Abrir / Fechar Hub: Pressione [RightShift] com animação suave.\n• Teclas, Mouse & ESC: Clique em qualquer botão de tecla e aperte teclado ou botão do mouse (MB1/MB2/MB3); apertar [ESC] limpa a tecla para [N/A].\n• Click TP Customizável: Escolha de 1 a 2 teclas/botões + Clique (ex.: Ctrl+Click ou F+S+Click) ou aperte [ESC] para deixar [N/A].\n• Speed / Jump / Inf Jump: Ao desativar Speed ou Jump, os valores voltam imediatamente ao padrão do jogo.\n• Staff Alert & Auto-Disconnect: 'Avisar Staff' envia aviso único (sem duplicata) quando staff entra; 'Desconectar Staff' vem OFF por padrão e desconecta ao detectar staff quando ligado.\n• Anti-Fling Otimizado: Protege contra fling sem travar o FPS.\n• Aliados no PvP: Amigos do Roblox, time e lista entram como aliados por padrão; use 'Tirar' para liberar o Aimbot/Fling neles ou 'Aliar' para restaurar.\n• Visual FOV: Ligue ou desligue o círculo FOV pela switch em [PvP] e [Farm NPC].\n• Feedback & Limpeza: Controle o feedback em [Ajustes]. Ao clicar em [X], o hub faz limpeza total.",
 		creditsTitle = "Créditos Oficiais", contactDiscord = "Contato Discord: contaativa"
 	},
 	EN = {
@@ -364,9 +367,10 @@ local LANG = {
 		wallCheck = "WallCheck", visibleOnly = "VISIBLE ONLY", throughWall = "WALLBANG",
 		teamCheck = "Team Check", espColorLabel = "ESP Color",
 		showFovLabel = "Visual FOV",
-		friendListSection = "Friend List — Server Players (Green ESP / Skip Aimbot)",
-		addedFriendsLbl = "Added Friends:",
+		friendListSection = "Allies & Friend List — Remove from Ally Mode / Manage",
+		addedFriendsLbl = "Current Allies (Click to Remove):",
 		removeFriendBtn = "Remove",
+		restoreAllyBtn = "Ally",
 		fovRadius = "FOV Radius (Pixels):", aimDist = "Aimbot Dist (m):", espDist = "ESP Dist (m):",
 		espNpc = "NPC ESP", aimNpc = "NPC Aimbot", aimNpcKey = "NPC Aimbot Key", autoFarm = "Auto Farm",
 		npcFov = "NPC FOV Radius:", npcDist = "NPC Dist (m):",
@@ -379,7 +383,7 @@ local LANG = {
 		settingsSectionTheme = "Appearance & Wallpaper",
 		vipLabel = "VIP", accountDaysPrefix = "Account days: ",
 		guideTitle = "Complete Guide — How to Use Street Hub:",
-		guideText = "• Open / Close Hub: Press [RightShift] with smooth animation.\n• Keys, Mouse & ESC: Click any keybind button and press a key or mouse button (MB1/MB2/MB3); pressing [ESC] clears it to [N/A].\n• Custom Click TP: Choose 1 to 2 keys/buttons + Click (e.g. Ctrl+Click or F+S+Click) or press [ESC] for [N/A].\n• Speed / Jump / Inf Jump: Disabling Speed or Jump immediately restores the game defaults.\n• Staff Alert & Auto-Disconnect: 'Staff Alert' sends a single notice (no duplicate); 'Staff Auto-DC' starts OFF.\n• Optimized Anti-Fling: Prevents fling physics without FPS drops.\n• PvP Friend List: Pick directly from the current server player list; friends show GREEN on ESP and are ignored by Aimbot.\n• Visual FOV: Toggle the FOV circle with the switch in both [PvP] and [NPC Farm].\n• Feedback & Cleanup: Toggle feedback in [Settings]. Clicking [X] runs full cleanup.",
+		guideText = "• Open / Close Hub: Press [RightShift] with smooth animation.\n• Keys, Mouse & ESC: Click any keybind button and press a key or mouse button (MB1/MB2/MB3); pressing [ESC] clears it to [N/A].\n• Custom Click TP: Choose 1 to 2 keys/buttons + Click (e.g. Ctrl+Click or F+S+Click) or press [ESC] for [N/A].\n• Speed / Jump / Inf Jump: Disabling Speed or Jump immediately restores the game defaults.\n• Staff Alert & Auto-Disconnect: 'Staff Alert' sends a single notice (no duplicate); 'Staff Auto-DC' starts OFF.\n• Optimized Anti-Fling: Prevents fling physics without FPS drops.\n• PvP Allies: Roblox friends, teammates and list entries default to allies; click 'Remove' to target them or 'Ally' to restore.\n• Visual FOV: Toggle the FOV circle with the switch in both [PvP] and [NPC Farm].\n• Feedback & Cleanup: Toggle feedback in [Settings]. Clicking [X] runs full cleanup.",
 		creditsTitle = "Official Credits", contactDiscord = "Discord Contact: contaativa"
 	}
 }
@@ -417,7 +421,7 @@ local function formatClickTpKeys()
 end
 
 -- ============================================================================
--- FEEDBACK ÚNICO NA TELA (SEM DUPLICATA DO STARTERGUI NO CANTO DIREITO)
+-- FEEDBACK ÚNICO NA TELA
 -- ============================================================================
 local feedbackToken = 0
 local activeFeedbackTween = nil
@@ -486,7 +490,6 @@ local function pushFeedback(msg, col, dur)
 	end)
 end
 
--- Centralizado: nunca dispara StarterGui:SetCore("SendNotification") duplicado
 local function notify(title, text, duration, col)
 	if isDestroying or not STATE.feedbackEnabled then
 		hideFeedbackImmediate()
@@ -504,10 +507,25 @@ local function setMouseBehavior()
 end
 
 -- ============================================================================
--- VERIFICAÇÕES DE AMIZADE, TIME & STAFF
+-- VERIFICAÇÕES DE AMIZADE, ALIADOS REMOVIDOS, TIME & STAFF
 -- ============================================================================
-local function isFriend(player)
+local function isRemovedFromAlly(player)
 	if not player then return false end
+	local uidStr = tostring(player.UserId)
+	if STATE.removedAllies[uidStr] then
+		return true
+	end
+	local lowName = string.lower(player.Name)
+	for _, entry in pairs(STATE.removedAllies) do
+		if type(entry) == "table" and entry.Name and string.lower(entry.Name) == lowName then
+			return true
+		end
+	end
+	return false
+end
+
+local function isFriend(player)
+	if not player or isRemovedFromAlly(player) then return false end
 	local uidStr = tostring(player.UserId)
 	if STATE.friendList[uidStr] then
 		return true
@@ -524,9 +542,8 @@ local function isFriend(player)
 	return ok and res == true
 end
 
-local function isTeammate(player)
+local function isSameTeam(player)
 	if not player or player == LocalPlayer then return false end
-	if isFriend(player) then return true end
 	local okTeam, sameTeam = pcall(function()
 		return LocalPlayer.Team ~= nil and player.Team ~= nil and LocalPlayer.Team == player.Team
 	end)
@@ -539,6 +556,32 @@ local function isTeammate(player)
 		return false
 	end)
 	return okColor and sameColor
+end
+
+local function isAlly(player)
+	if not player or player == LocalPlayer then return false end
+	if isRemovedFromAlly(player) then return false end
+	if isFriend(player) then return true end
+	if STATE.teamCheck and isSameTeam(player) then return true end
+	return false
+end
+
+local function isTeammate(player)
+	return isAlly(player)
+end
+
+local function removePlayerFromAllyMode(player)
+	if not player or player == LocalPlayer then return end
+	local uidStr = tostring(player.UserId)
+	STATE.friendList[uidStr] = nil
+	STATE.removedAllies[uidStr] = { Name = player.Name, UserId = player.UserId }
+end
+
+local function restorePlayerToAllyMode(player)
+	if not player or player == LocalPlayer then return end
+	local uidStr = tostring(player.UserId)
+	STATE.removedAllies[uidStr] = nil
+	STATE.friendList[uidStr] = { Name = player.Name, UserId = player.UserId }
 end
 
 local function checkIfStaff(player)
@@ -704,7 +747,7 @@ local function flingAllPlayers()
 	task.spawn(function()
 		for _, plr in ipairs(Players:GetPlayers()) do
 			if isDestroying then break end
-			if plr ~= LocalPlayer and not isFriend(plr) and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
+			if plr ~= LocalPlayer and not isAlly(plr) and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
 				flingPlayer(plr)
 				task.wait(1.25)
 			end
@@ -1200,7 +1243,6 @@ UI.Tabs = {
 	Help = makeNavTab(5, "ⓘ", "help"),
 }
 
--- Perfil na Sidebar (Usuário + Dias da Conta + VIP ON/OFF)
 local SideProfile = Instance.new("Frame")
 SideProfile.Size = UDim2.new(1, -16, 0, 162)
 SideProfile.Position = UDim2.new(0, 8, 1, -172)
@@ -1309,7 +1351,7 @@ end
 
 UI.Pages = {
 	Home = makePage(495),
-	PvP = makePage(575),
+	PvP = makePage(595),
 	Farm = makePage(320),
 	Settings = makePage(420),
 	Help = makePage(460),
@@ -1523,7 +1565,6 @@ sdHint.TextXAlignment = Enum.TextXAlignment.Left
 sdHint.ZIndex = 4
 sdHint.Parent = sdCard
 
--- Seção Inferior da Home: Lista de Jogadores + Ações + Card Selecionado
 UI.PlayersHeader = makeHeader(UI.Pages.Home, L("playersSection"), 310)
 UI.ActionsHeader = Instance.new("TextLabel")
 UI.ActionsHeader.Size = UDim2.new(0.4, 0, 0, 20)
@@ -1720,17 +1761,22 @@ local function refreshPlayers()
 			idx = idx + 1
 			local active = (STATE.selectedPlayer == plr)
 			local tagStr = ""
+			local txtCol = active and THEME.Text or THEME.TextMuted
 			if plr == LocalPlayer then
 				tagStr = "  [Você]"
-			elseif isFriend(plr) then
-				tagStr = "  [Amigo]"
+			elseif isAlly(plr) then
+				tagStr = "  [Aliado]"
+				txtCol = THEME.Green
+			elseif isRemovedFromAlly(plr) then
+				tagStr = "  [Removido]"
+				txtCol = THEME.Yellow
 			end
 			local row = Instance.new("TextButton")
 			row.Size = UDim2.new(1, -4, 0, 22)
 			row.BackgroundColor3 = active and THEME.AccentDark or THEME.Bg
 			row.BackgroundTransparency = active and 0.25 or 0.4
 			row.Text = "  " .. plr.Name .. tagStr
-			row.TextColor3 = isFriend(plr) and THEME.Green or (active and THEME.Text or THEME.TextMuted)
+			row.TextColor3 = txtCol
 			row.Font = Enum.Font.GothamSemibold
 			row.TextSize = 10
 			row.TextXAlignment = Enum.TextXAlignment.Left
@@ -1750,7 +1796,7 @@ local function refreshPlayers()
 end
 
 -- ============================================================================
--- ABA PVP (FRIEND LIST DIRETO DA LISTA DE JOGADORES DO SERVIDOR)
+-- ABA PVP (ALIADOS POR PADRÃO + REMOVER / RESTAURAR)
 -- ============================================================================
 UI.AimStatusBtn = makeButton(UI.Pages.PvP, UDim2.new(0, 0, 0, 6), UDim2.new(0.49, 0, 0, 34), "Aimbot Player: OFF", THEME.Red)
 UI.AimKeyBtn = makeButton(UI.Pages.PvP, UDim2.new(0.51, 0, 0, 6), UDim2.new(0.49, 0, 0, 34), "Tecla Aimbot: [ V ]", THEME.AccentSoft)
@@ -1790,7 +1836,7 @@ UI.EspDistBox, UI.EspDistLbl = makeInputRow(UI.Pages.PvP, UDim2.new(0, 0, 0, 278
 UI.FriendHeader = makeHeader(UI.Pages.PvP, L("friendListSection"), 316)
 
 local FriendPanel = Instance.new("Frame")
-FriendPanel.Size = UDim2.new(1, 0, 0, 224)
+FriendPanel.Size = UDim2.new(1, 0, 0, 244)
 FriendPanel.Position = UDim2.new(0, 0, 0, 340)
 FriendPanel.BackgroundColor3 = THEME.Card
 FriendPanel.ZIndex = 3
@@ -1802,7 +1848,7 @@ UI.PvpServerTitle = Instance.new("TextLabel")
 UI.PvpServerTitle.Size = UDim2.new(0.5, -12, 0, 18)
 UI.PvpServerTitle.Position = UDim2.new(0, 10, 0, 6)
 UI.PvpServerTitle.BackgroundTransparency = 1
-UI.PvpServerTitle.Text = "Jogadores no Servidor (clique p/ Add/Rem):"
+UI.PvpServerTitle.Text = "Jogadores no Servidor (clique p/ Aliar/Tirar):"
 UI.PvpServerTitle.TextColor3 = THEME.TextMuted
 UI.PvpServerTitle.Font = Enum.Font.GothamSemibold
 UI.PvpServerTitle.TextSize = 10
@@ -1866,7 +1912,6 @@ fLayout.Parent = UI.FriendScroll
 refreshFriendList = function()
 	if isDestroying or not UI.FriendScroll or not UI.PvpServerScroll then return end
 
-	-- Limpa ambas as listas
 	for _, ch in ipairs(UI.PvpServerScroll:GetChildren()) do
 		if ch:IsA("TextButton") then ch:Destroy() end
 	end
@@ -1874,18 +1919,18 @@ refreshFriendList = function()
 		if ch:IsA("Frame") then ch:Destroy() end
 	end
 
-	-- 1) Lista dinâmica dos jogadores no servidor atual
+	-- 1) Lista dinâmica dos jogadores no servidor
 	local srvIdx = 0
 	for _, plr in ipairs(Players:GetPlayers()) do
 		if plr ~= LocalPlayer then
 			srvIdx = srvIdx + 1
-			local alreadyFrd = isFriend(plr)
+			local allyNow = isAlly(plr)
 			local btn = Instance.new("TextButton")
 			btn.Size = UDim2.new(1, -4, 0, 24)
-			btn.BackgroundColor3 = alreadyFrd and Color3.fromRGB(22, 48, 38) or THEME.Bg
+			btn.BackgroundColor3 = allyNow and Color3.fromRGB(22, 48, 38) or THEME.Bg
 			btn.BackgroundTransparency = 0.2
-			btn.Text = (alreadyFrd and "  ✓ " or "  + ") .. plr.DisplayName .. " (@" .. plr.Name .. ")"
-			btn.TextColor3 = alreadyFrd and THEME.Green or THEME.Text
+			btn.Text = (allyNow and "  ✓ " or "  + ") .. plr.DisplayName .. " (@" .. plr.Name .. ")"
+			btn.TextColor3 = allyNow and THEME.Green or THEME.Text
 			btn.Font = Enum.Font.GothamSemibold
 			btn.TextSize = 10
 			btn.TextXAlignment = Enum.TextXAlignment.Left
@@ -1894,16 +1939,15 @@ refreshFriendList = function()
 			btn.ZIndex = 5
 			btn.Parent = UI.PvpServerScroll
 			corner(btn, 8)
-			stroke(btn, alreadyFrd and THEME.Green or THEME.Stroke, 1, alreadyFrd and 0.35 or 0.45)
+			stroke(btn, allyNow and THEME.Green or THEME.Stroke, 1, allyNow and 0.35 or 0.45)
 
 			btn.MouseButton1Click:Connect(function()
-				local uidStr = tostring(plr.UserId)
-				if STATE.friendList[uidStr] then
-					STATE.friendList[uidStr] = nil
-					pushFeedback("Removido da Friend List: " .. plr.Name, THEME.Yellow, 2.0)
+				if isAlly(plr) then
+					removePlayerFromAllyMode(plr)
+					pushFeedback("Tirado do modo aliado: " .. plr.Name, THEME.Yellow, 2.2)
 				else
-					STATE.friendList[uidStr] = { Name = plr.Name, UserId = plr.UserId }
-					pushFeedback("Amigo adicionado: " .. plr.Name .. " (ESP Verde / Sem Aimbot)", THEME.Green, 2.2)
+					restorePlayerToAllyMode(plr)
+					pushFeedback("Marcado como aliado: " .. plr.Name, THEME.Green, 2.2)
 				end
 				refreshFriendList()
 				refreshPlayers()
@@ -1913,20 +1957,61 @@ refreshFriendList = function()
 	end
 	UI.PvpServerScroll.CanvasSize = UDim2.new(0, 0, 0, srvIdx * 28)
 
-	-- 2) Lista dos amigos adicionados
+	-- 2) Coluna direita: Aliados ativos (Roblox, Time, Lista) + Removidos com botão Aliar
 	local entries = {}
+	local seen = {}
+
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= LocalPlayer then
+			local uidStr = tostring(plr.UserId)
+			if isAlly(plr) then
+				seen[uidStr] = true
+				local origin = isSameTeam(plr) and "Time" or "Amizade"
+				table.insert(entries, {
+					key = uidStr,
+					name = plr.Name,
+					userId = plr.UserId,
+					playerRef = plr,
+					status = "ally",
+					tag = origin
+				})
+			elseif isRemovedFromAlly(plr) then
+				seen[uidStr] = true
+				table.insert(entries, {
+					key = uidStr,
+					name = plr.Name,
+					userId = plr.UserId,
+					playerRef = plr,
+					status = "removed",
+					tag = "Removido"
+				})
+			end
+		end
+	end
+
 	for uidStr, info in pairs(STATE.friendList) do
-		if type(info) == "table" then
+		if type(info) == "table" and not seen[uidStr] and not STATE.removedAllies[uidStr] then
+			seen[uidStr] = true
 			table.insert(entries, {
 				key = uidStr,
 				name = info.Name or uidStr,
-				userId = info.UserId or tonumber(uidStr) or 0
+				userId = info.UserId or tonumber(uidStr) or 0,
+				playerRef = nil,
+				status = "ally",
+				tag = "Lista"
 			})
 		end
 	end
-	table.sort(entries, function(a, b) return string.lower(a.name) < string.lower(b.name) end)
+
+	table.sort(entries, function(a, b)
+		if a.status ~= b.status then
+			return a.status == "ally"
+		end
+		return string.lower(a.name) < string.lower(b.name)
+	end)
 
 	for i, item in ipairs(entries) do
+		local isAllyRow = (item.status == "ally")
 		local row = Instance.new("Frame")
 		row.Size = UDim2.new(1, -4, 0, 24)
 		row.BackgroundColor3 = THEME.Bg
@@ -1935,14 +2020,14 @@ refreshFriendList = function()
 		row.ZIndex = 5
 		row.Parent = UI.FriendScroll
 		corner(row, 8)
-		stroke(row, THEME.Green, 1, 0.5)
+		stroke(row, isAllyRow and THEME.Green or THEME.Yellow, 1, 0.5)
 
 		local lbl = Instance.new("TextLabel")
 		lbl.Size = UDim2.new(1, -68, 1, 0)
 		lbl.Position = UDim2.new(0, 8, 0, 0)
 		lbl.BackgroundTransparency = 1
-		lbl.Text = "●  " .. tostring(item.name)
-		lbl.TextColor3 = THEME.Green
+		lbl.Text = (isAllyRow and "● " or "○ ") .. tostring(item.name) .. " [" .. item.tag .. "]"
+		lbl.TextColor3 = isAllyRow and THEME.Green or THEME.Yellow
 		lbl.Font = Enum.Font.GothamSemibold
 		lbl.TextSize = 10
 		lbl.TextXAlignment = Enum.TextXAlignment.Left
@@ -1950,24 +2035,41 @@ refreshFriendList = function()
 		lbl.ZIndex = 6
 		lbl.Parent = row
 
-		local remBtn = Instance.new("TextButton")
-		remBtn.Size = UDim2.new(0, 56, 0, 18)
-		remBtn.Position = UDim2.new(1, -60, 0.5, -9)
-		remBtn.BackgroundColor3 = Color3.fromRGB(65, 25, 32)
-		remBtn.Text = L("removeFriendBtn")
-		remBtn.TextColor3 = THEME.Red
-		remBtn.Font = Enum.Font.GothamBold
-		remBtn.TextSize = 9
-		remBtn.ZIndex = 6
-		remBtn.Parent = row
-		corner(remBtn, 7)
+		local actionBtn = Instance.new("TextButton")
+		actionBtn.Size = UDim2.new(0, 56, 0, 18)
+		actionBtn.Position = UDim2.new(1, -60, 0.5, -9)
+		actionBtn.BackgroundColor3 = isAllyRow and Color3.fromRGB(65, 25, 32) or Color3.fromRGB(22, 58, 44)
+		actionBtn.Text = isAllyRow and L("removeFriendBtn") or L("restoreAllyBtn")
+		actionBtn.TextColor3 = isAllyRow and THEME.Red or THEME.Green
+		actionBtn.Font = Enum.Font.GothamBold
+		actionBtn.TextSize = 9
+		actionBtn.ZIndex = 6
+		actionBtn.Parent = row
+		corner(actionBtn, 7)
 
-		remBtn.MouseButton1Click:Connect(function()
-			STATE.friendList[item.key] = nil
+		actionBtn.MouseButton1Click:Connect(function()
+			if isAllyRow then
+				local targetPlr = item.playerRef or Players:GetPlayerByUserId(item.userId)
+				if targetPlr then
+					removePlayerFromAllyMode(targetPlr)
+				else
+					STATE.friendList[item.key] = nil
+					STATE.removedAllies[item.key] = { Name = item.name, UserId = item.userId }
+				end
+				pushFeedback("Tirado do modo aliado: " .. tostring(item.name), THEME.Yellow, 2.0)
+			else
+				local targetPlr = item.playerRef or Players:GetPlayerByUserId(item.userId)
+				if targetPlr then
+					restorePlayerToAllyMode(targetPlr)
+				else
+					STATE.removedAllies[item.key] = nil
+					STATE.friendList[item.key] = { Name = item.name, UserId = item.userId }
+				end
+				pushFeedback("Restaurado como aliado: " .. tostring(item.name), THEME.Green, 2.0)
+			end
 			refreshFriendList()
 			refreshPlayers()
 			saveConfig()
-			pushFeedback("Removido da Friend List: " .. tostring(item.name), THEME.Yellow, 2.0)
 		end)
 	end
 
@@ -2200,6 +2302,7 @@ saveConfig = function()
 				showFovPvp = STATE.showFovPvp,
 				showFovNpc = STATE.showFovNpc,
 				friendList = STATE.friendList,
+				removedAllies = STATE.removedAllies,
 				aimbotPlayers = STATE.aimbotPlayers,
 				espPlayers = STATE.espPlayers,
 				wallCheck = STATE.wallCheck,
@@ -2250,6 +2353,7 @@ loadConfig = function(profileName)
 				if d.showFovPvp ~= nil then STATE.showFovPvp = d.showFovPvp end
 				if d.showFovNpc ~= nil then STATE.showFovNpc = d.showFovNpc end
 				if type(d.friendList) == "table" then STATE.friendList = d.friendList end
+				if type(d.removedAllies) == "table" then STATE.removedAllies = d.removedAllies end
 				if d.aimbotPlayers ~= nil then STATE.aimbotPlayers = d.aimbotPlayers end
 				if d.espPlayers ~= nil then STATE.espPlayers = d.espPlayers end
 				if d.wallCheck ~= nil then STATE.wallCheck = d.wallCheck end
@@ -2562,9 +2666,8 @@ local function getBestPlayerTarget()
 	local best, bestDist = nil, maxFov
 
 	for _, plr in ipairs(Players:GetPlayers()) do
-		if plr ~= LocalPlayer and not isFriend(plr) then
-			local skipAlly = STATE.teamCheck and isTeammate(plr)
-			if not skipAlly and plr.Character then
+		if plr ~= LocalPlayer and not isAlly(plr) then
+			if plr.Character then
 				local char = plr.Character
 				local hum = char:FindFirstChildOfClass("Humanoid")
 				local head = char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart")
@@ -2788,8 +2891,8 @@ G.StreetHub_Loop = RunService.RenderStepped:Connect(function()
 					local dist = (myRoot.Position - root.Position).Magnitude
 					if dist <= maxEspD then
 						local isD = isDownedOrDead(pChar, hum)
-						local friend = isFriend(plr)
-						local ally = (not friend) and STATE.teamCheck and isTeammate(plr)
+						local ally = isAlly(plr)
+						local friend = ally and isFriend(plr)
 						local col = isD and Color3.fromRGB(130, 130, 130)
 							or (friend and CFG.friendEspColor or (ally and CFG.allyEspColor or enemyC))
 						local tag = friend and "[FRD] " or (ally and "[ALL] " or "")
@@ -2950,7 +3053,6 @@ UI.StaffDcToggle.MouseButton1Click:Connect(function()
 	end
 end)
 
--- Botões de Keybind (com pequeno delay startTime para não capturar o clique de abertura)
 local function beginBindCapture(target, btnRef, customText)
 	STATE.waitingForKey = {
 		target = target,
@@ -3064,6 +3166,8 @@ end)
 
 UI.TeamCheckBtn.MouseButton1Click:Connect(function()
 	STATE.teamCheck = not STATE.teamCheck
+	refreshFriendList()
+	refreshPlayers()
 	updateUI(); saveConfig()
 	pushFeedback(L("teamCheck") .. ": " .. (STATE.teamCheck and "ON" or "OFF"), STATE.teamCheck and THEME.Green or THEME.Red, 2.2)
 end)
@@ -3124,7 +3228,6 @@ G.StreetHub_InputBegan = UserInputService.InputBegan:Connect(function(inp, gp)
 	if isDestroying then return end
 
 	if STATE.waitingForKey then
-		-- Ignora o próprio clique que acabou de ativar o modo de captura
 		if os.clock() - (STATE.waitingForKey.startTime or 0) < 0.14 then
 			return
 		end
@@ -3180,7 +3283,6 @@ G.StreetHub_InputBegan = UserInputService.InputBegan:Connect(function(inp, gp)
 			return
 		end
 
-		-- Para binds normais: ESC sempre limpa para nil (N/A) e NUNCA grava "Escape"
 		local chosenBind = isEsc and nil or (isKeyboard and inp.KeyCode or inp.UserInputType)
 		if target == "aim" then STATE.aimKey = chosenBind
 		elseif target == "esp" then STATE.espKey = chosenBind
